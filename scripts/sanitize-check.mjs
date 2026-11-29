@@ -10,7 +10,7 @@
  *
  * 唯一例外是 `vendor/hermes/`：那是 Nous Research `hermes-agent` 的逐字副本
  * （MIT，见 vendor/hermes/PROVENANCE.md）。该目录里的 `skills_guard.py` 以
- * 回环地址、API key 前缀等字面量作为「密钥外泄检测规则」本身，改动它等于弄坏
+ * API key 前缀等字面量作为「密钥外泄检测规则」本身，改动它等于弄坏
  * 上游的检测语义。因此该目录不参与内容扫描，但会显式打印跳过数量，不做静默放行。
  */
 import { readdirSync, readFileSync, statSync } from 'node:fs';
@@ -27,12 +27,10 @@ const MAX_BYTES = 2 * 1024 * 1024;
 const VENDOR_PREFIX = ['vendor', 'hermes'].join('/');
 
 const NEEDLES = [
-  // 基线五条
+  // 公共回环地址/主机名是安全默认值，不是私密数据；保留路径与凭据等检查。
   { reason: 'absolute home path (macOS)', text: ['', 'Users', ''].join('/') },
   { reason: 'absolute home path (Linux)', text: ['', 'home', ''].join('/') },
   { reason: 'private package scope', text: '@' + 'local' },
-  { reason: 'loopback IPv4 address', text: [127, 0, 0, 1].join('.') },
-  { reason: 'loopback hostname', text: 'local' + 'host' },
   // 本批额外拦截
   { reason: 'private key material', text: 'PRIVATE' + ' KEY' },
   { reason: 'tailscale / internal IP', text: ['100', ''].join('.') },

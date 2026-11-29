@@ -19,12 +19,14 @@ jobs:
       - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
-          node-version: "22"
-          registry-url: "https://registry.npmjs.org"
+          node-version: "24"
+
+      - name: Install npm with Trusted Publishing support
+        run: npm install --global npm@11.20.0
 
       - name: Run verification suite
         run: |
-          node --test test/*.test.js
+          node --test test/*.test.js test/*.test.mjs
           node tools/verify-parity.mjs
           node tools/verify-prompt-fidelity.mjs
           node scripts/sanitize-check.mjs
@@ -40,10 +42,9 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           TAG="${GITHUB_REF#refs/tags/}"
+          gh release view "$TAG" >/dev/null 2>&1 || gh release create "$TAG" --generate-notes
           gh release upload "$TAG" skill-evolution.tgz --clobber
 
-      - name: Publish to npm (when NPM_TOKEN is configured)
-        if: env.NODE_AUTH_TOKEN != ''
-        env:
-          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+      # npm must trust veritaswiki/skill-evolution + release.yml as a Trusted Publisher.
+      - name: Publish to npm with GitHub OIDC
         run: npm publish --access public --provenance

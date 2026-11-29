@@ -1,6 +1,6 @@
 {
   "name": "skill-evolution",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "type": "module",
   "description": "Closed-loop skill self-evolution plugin for DSH: post-turn review, Chinese briefing & mandatory directive fusion, 4-gate safety validation, SHA-256 content-addressed ledger with single-entry rollback, LLM umbrella consolidation, and a Web/Mobile/Remote review workbench.",
   "license": "MIT",
@@ -54,13 +54,14 @@
     "assets/screenshots/*.png"
   ],
   "scripts": {
-    "test": "node --test test/*.test.js",
+    "test": "node --test test/*.test.mjs",
     "audit:parity": "node tools/verify-parity.mjs",
     "audit:prompts": "node tools/verify-prompt-fidelity.mjs",
     "sanitize": "node scripts/sanitize-check.mjs"
   },
   "engines": {
-    "node": ">=20.11"
+    "node": ">=20.11",
+    "dsh": ">=0.2.2-rc.1 <0.3.0"
   },
   "publishConfig": {
     "access": "public",

@@ -14,6 +14,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.1.1] - 2026-11-29
+
+### Fixed
+- Default the standalone HTTP listener to loopback (`127.0.0.1:18890`), add `httpEnabled` / `httpHost` / `httpPort` / `httpToken`, refuse non-loopback binds without a token, and use `httpToken` with constant-time SHA-256 digest comparison to guard all API and mobile HTML routes on that port; `DSH_EVOLUTION_PORT` still overrides the port. The host-mounted `/dsh-evolution` prefix is guarded by the host Connection fence (`requestRejection`), not `httpToken`, so the desktop workbench keeps working when a token is set.
+- Remove the bundled global `tool-skill.catalogDescriptionMaxLength` override; document it as an optional user-side setting that affects every skill.
+- Disable automatic evolution by default in the schema and bundle, including curator background work while disabled. Document review model costs, session excerpt limits, and draft storage; keep the workbench available while disabled.
+
+### Changed
+- Declare Node `>=20.11` and DSH `>=0.2.2-rc.1 <0.3.0` compatibility.
+
 ## [0.3.1] - 2026-11-10
 
 ### Added

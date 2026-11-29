@@ -3,7 +3,7 @@
 [![CI](https://github.com/veritaswiki/skill-evolution/actions/workflows/ci.yml/badge.svg)](https://github.com/veritaswiki/skill-evolution/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](./LICENSE)
 [![Node](https://img.shields.io/badge/Node-%3E%3D20.11-informational.svg)](#development)
-[![Tests](https://img.shields.io/badge/tests-70%20passed-34d399.svg)](#development)
+[![Tests](https://img.shields.io/badge/tests-80%20passed-34d399.svg)](#development)
 [![Hermes parity](https://img.shields.io/badge/Hermes%20parity-41%2F41-8b7cf6.svg)](#capability-parity-and-audits)
 
 > In DSH the `skill` tool can load skills but cannot write them back. This plugin adds that write-back path: after a turn ends it reviews the session, distills the lesson into a skill draft, runs four code-level gates, and waits for your directive — with a ledger and single-entry rollback.
@@ -101,21 +101,18 @@ Prefix `/dsh-evolution`; `GET /dsh-evolution/mobile` returns the standalone mobi
 dsh plugin add github:veritaswiki/skill-evolution
 ```
 
-Then add the package name to that profile's `dsh.profile.bundles` and restart DSH. The plugin's own `cordis.patch.yml` carries the defaults (it tightens the DSH skill catalog description cap from 500 to 80 chars, and inserts its own config).
+Then add the package name to that profile's `dsh.profile.bundles` and restart DSH. The plugin's own `cordis.patch.yml` inserts only its own config, with automatic evolution disabled. It does not change the global skill catalog description limit.
 
 **Option B: config file**
 
 Skip the bundle and write into `~/.dsh/cordis.patch.yml`:
 
 ```yaml
-- id: tool-skill
-  config:
-    catalogDescriptionMaxLength: 80
 - insert:
     - id: skill-evolution
       name: 'skill-evolution'
       config:
-        enabled: true
+        enabled: false
         mode: draft
 ```
 
@@ -128,6 +125,22 @@ dsh plugin add ./skill-evolution
 
 After installing, `/evolution status` should show the skills root, mode, skill count, draft count and ledger entry count.
 
+### Before you enable it
+
+Automatic evolution is off by default (`enabled: false`). Each reviewed turn adds one extra model call; a host review fork can make further calls while using its read-only tools. The review model receives a session excerpt bounded by `maxMessages: 24` recent messages (plus an older-message digest) and `maxChars: 24000` total characters. Review your provider's privacy and billing terms before enabling it. The default `mode: draft` writes generated skill content only to `~/.dsh/skills/.staging/` (or `<skillsRoot>/.staging/`); ledger and telemetry sidecars also live under the skills root. Promotion requires an explicit action.
+
+Enable it in the Web UI settings or set `enabled: true` in your plugin config after reviewing these costs and privacy implications. Background collection, reviews and curator work stay inactive while disabled; the Web UI and explicit manual actions remain available.
+
+### Optional global catalog limit
+
+If you want shorter catalog descriptions, you can add this **opt-in, global** snippet to your own `~/.dsh/cordis.patch.yml`. It changes the displayed catalog description limit for **every skill in that profile**, not just skills created by this plugin. The bundle no longer applies it automatically. The plugin's own 80-character draft validation is separate.
+
+```yaml
+- id: tool-skill
+  config:
+    catalogDescriptionMaxLength: 80
+```
+
 ---
 
 ## Configuration
@@ -136,7 +149,11 @@ Defaults in `cordis.patch.yml` match the Schemastery definition in `index.js`:
 
 | Key | Type | Default | Meaning |
 |---|---|---|---|
-| `enabled` | boolean | `true` | Enable post-turn review |
+| `enabled` | boolean | `false` | Enable automatic collection, post-turn review and curator work |
+| `httpEnabled` | boolean | `true` | Start the standalone HTTP listener; the mounted host route remains available |
+| `httpHost` | string | `"127.0.0.1"` | Standalone bind address; non-loopback requires `httpToken` |
+| `httpPort` | number | `18890` | Standalone port; overridden by `DSH_EVOLUTION_PORT` |
+| `httpToken` | string | `""` | When set, required on every HTTP API and mobile HTML request, including mounted host routes |
 | `skillsRoot` | string | `""` (→ `~/.dsh/skills`) | Skills root; drafts, ledger and telemetry live here |
 | `mode` | `"draft" \| "apply"` | `"draft"` | `draft` writes only to `.staging/`; `apply` writes into the library after the gates |
 | `minTurnsBetween` | number | `1` | Minimum reviewable turns between two reviews |
@@ -160,8 +177,27 @@ Environment variables (all optional):
 | `DSH_EVOLUTION_BASE_URL` | OpenAI-compatible auxiliary endpoint (e.g. `https://host/v1`). Unset means reviews go through the host subagent fork |
 | `DSH_EVOLUTION_API_KEY` | Bearer token for that endpoint |
 | `DSH_EVOLUTION_MODEL` | Model name used on that endpoint |
-| `DSH_EVOLUTION_PORT` | Fixed port for the standalone mobile service, default `18890` |
+| `DSH_EVOLUTION_PORT` | Override `httpPort` for the standalone mobile service |
 | `DSH_HOME` | DSH home directory, default `~/.dsh` |
+
+### HTTP access from a phone
+
+The standalone service defaults to `127.0.0.1:18890`, reachable only on the same machine. `httpEnabled: false` disables this listener. Changes to `httpEnabled`, `httpHost` or `httpPort` require a plugin restart; token changes apply to the next request. The mounted `/dsh-evolution` route also runs the host Connection authentication and Host/Origin checks when available; older hosts without that service or method continue with the plugin's token check.
+
+For LAN or Tailscale access, generate a strong token (for example, `openssl rand -hex 32`), set it as `httpToken`, and bind to your computer's LAN/Tailscale IP (or explicitly `0.0.0.0`). A non-loopback listener refuses to start without a token and logs a warning. Example user-side plugin config:
+
+```yaml
+- id: skill-evolution
+  config:
+    httpEnabled: true
+    httpHost: '0.0.0.0'
+    httpPort: 18890
+    httpToken: '<replace-with-your-generated-token>'
+```
+
+Restart the plugin, then open `http://<computer-LAN-or-Tailscale-IP>:18890/dsh-evolution/mobile?token=<URL-encoded-token>` on your phone. The page forwards this token as a Bearer header on its API calls. Every request, including `/`, `/dsh-evolution` and `/dsh-evolution/mobile`, requires either `Authorization: Bearer <token>` or `?token=<token>` when a token is configured. The desktop Web UI can likewise use `?token=<URL-encoded-token>` on its URL. Tokens are compared using `crypto.timingSafeEqual` on equal-length SHA-256 digests; missing or incorrect tokens receive 401. The token is never included in status/config responses.
+
+Treat the token URL as a password: it may remain in browser history. Plain HTTP does not encrypt the token or session-derived data; use Tailscale's encrypted network or an HTTPS reverse proxy for remote access. On the host-mounted route, the plugin token supplements the host's own login rather than replacing it.
 
 ### Commands and tools
 
@@ -177,7 +213,7 @@ The `evolution_review_center` tool targets chat and mobile clients: `action` is 
 - **Gates cannot judge value**: the four gates are static checks (name, frontmatter, forbidden content, size). Whether a lesson is worth recording is still the model's call, so drafts need a human read.
 - **The UI is Chinese only**: `locale/en.json` covers just the plugin name and description; the workbench has no English UI.
 - **Interactive cards need host support**: `evolution_review_center` asks through the host `userQuestions` service. Without it, the tool falls back to Chinese briefing text and the user replies with a directive.
-- **The local HTTP API has no authentication**: the fixed-port service binds `0.0.0.0:18890` for local or trusted-network use; if the port is taken it silently skips.
+- **Remote HTTP needs explicit setup**: loopback is the default; LAN/Tailscale exposure requires a token. Listener errors are logged. See the phone-access section for encrypted transport and host authentication requirements.
 - **`mode: apply` writes the real skill library**: only for skills with `metadata.createdBy: agent`; the default is still `draft`.
 - **Archiving does not free disk**: skills move to `.archive/` and you delete them yourself.
 - **Body cap is 24000 chars**: beyond that, depth has to go into `references/`.
@@ -187,13 +223,13 @@ The `evolution_review_center` tool targets chat and mobile clients: `action` is 
 ## Development
 
 ```bash
-npm test                # 70 unit tests (node --test test/*.test.js)
+npm test                # 80 tests, including HTTP security (node --test test/*.test.mjs)
 npm run audit:parity    # 41-item capability audit (37 Hermes capabilities + 4 DSH-only)
 npm run audit:prompts   # byte-level prompt fidelity (LESSON_LAYER_BLOCK / _DO_NOT_CAPTURE_BLOCK)
 npm run sanitize        # sanitization gate, must report 0 hits
 ```
 
-Requires Node ≥ 20.11 (`tools/*.mjs` use `import.meta.dirname`). CI runs the syntax check, the 70 tests, both audits and the sanitization gate.
+Requires Node ≥ 20.11 (`tools/*.mjs` use `import.meta.dirname`) and DSH `>=0.2.2-rc.1 <0.3.0`. CI runs the syntax check, unit tests, both audits and the sanitization gate.
 
 ### Capability parity and audits
 

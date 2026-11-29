@@ -3,7 +3,7 @@
 [![CI](https://github.com/veritaswiki/skill-evolution/actions/workflows/ci.yml/badge.svg)](https://github.com/veritaswiki/skill-evolution/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](./LICENSE)
 [![Node](https://img.shields.io/badge/Node-%3E%3D20.11-informational.svg)](#开发)
-[![Tests](https://img.shields.io/badge/tests-70%20passed-34d399.svg)](#开发)
+[![Tests](https://img.shields.io/badge/tests-80%20passed-34d399.svg)](#开发)
 [![Hermes parity](https://img.shields.io/badge/Hermes%20parity-41%2F41-8b7cf6.svg)](#能力对齐与审计)
 
 > DSH 的 `skill` 工具只能加载技能，不能写回技能。这个插件补上写回的那一段：回合结束后自动复盘会话、把经验蒸馏成技能草稿、过四道代码级闸门后等你批示，全程记账、可单条回滚。
@@ -101,21 +101,18 @@
 dsh plugin add github:veritaswiki/skill-evolution
 ```
 
-然后把包名加入该 profile 的 `dsh.profile.bundles`，重启 DSH。插件自己的 `cordis.patch.yml` 会带上默认配置（把 DSH 技能目录描述上限从 500 收到 80 字符，并对本插件 `insert` 一份配置）。
+然后把包名加入该 profile 的 `dsh.profile.bundles`，重启 DSH。插件自己的 `cordis.patch.yml` 只插入本插件配置，默认关闭自动进化，不再修改全局技能目录描述上限。
 
 **方式 B：配置文件**
 
 不装 bundle，直接在 `~/.dsh/cordis.patch.yml` 写：
 
 ```yaml
-- id: tool-skill
-  config:
-    catalogDescriptionMaxLength: 80
 - insert:
     - id: skill-evolution
       name: 'skill-evolution'
       config:
-        enabled: true
+        enabled: false
         mode: draft
 ```
 
@@ -128,6 +125,22 @@ dsh plugin add ./skill-evolution
 
 装好之后，`/evolution status` 应能看到技能根目录、模式、技能数、待审草稿数与账本条数。
 
+### Before you enable it（启用前须知）
+
+自动进化默认关闭（`enabled: false`）。每个实际复盘的回合会增加一次模型调用；宿主复盘 fork 使用只读工具时还可能继续调用模型。复盘模型会收到会话摘录，默认预算为 `maxMessages: 24` 条最近消息（另加更早消息的摘要），摘录总长度受 `maxChars: 24000` 字符限制。启用前请确认模型服务商的隐私与计费规则。默认 `mode: draft` 只把生成的技能内容写到 `~/.dsh/skills/.staging/`（或 `<skillsRoot>/.staging/`）；账本与遥测旁路文件也保存在技能根目录。提升到正式库需要显式操作。
+
+确认费用与隐私影响后，在 Web UI 设置中启用，或在插件配置中设 `enabled: true`。关闭时不执行后台采集、复盘与 curator 维护；Web UI 和显式手动操作仍可使用。
+
+### 可选的全局目录描述上限
+
+如果需要缩短目录描述，可自行把下面的**显式选择、全局生效**片段加入 `~/.dsh/cordis.patch.yml`。它会修改**该 profile 内所有技能**的目录描述展示上限，而不只影响本插件生成的技能。bundle 不再自动应用它；插件自身对草稿描述的 80 字符校验是另一项独立规则。
+
+```yaml
+- id: tool-skill
+  config:
+    catalogDescriptionMaxLength: 80
+```
+
 ---
 
 ## 配置
@@ -136,7 +149,11 @@ dsh plugin add ./skill-evolution
 
 | 键 | 类型 | 默认值 | 说明 |
 |---|---|---|---|
-| `enabled` | boolean | `true` | 是否启用回合后自动复盘 |
+| `enabled` | boolean | `false` | 是否启用自动采集、回合后复盘与 curator 维护 |
+| `httpEnabled` | boolean | `true` | 是否启动独立 HTTP 服务；不影响宿主挂载路由 |
+| `httpHost` | string | `"127.0.0.1"` | 独立服务监听地址；非回环地址必须配置 `httpToken` |
+| `httpPort` | number | `18890` | 独立服务端口；可由 `DSH_EVOLUTION_PORT` 覆盖 |
+| `httpToken` | string | `""` | 非空时每个 HTTP API 与手机 HTML 请求均须认证，包括宿主挂载路由 |
 | `skillsRoot` | string | `""`（→ `~/.dsh/skills`） | 技能根目录；草稿、账本、遥测都放这里 |
 | `mode` | `"draft" \| "apply"` | `"draft"` | `draft` 只写 `.staging/`；`apply` 过闸后直接落盘 |
 | `minTurnsBetween` | number | `1` | 两次复盘之间至少间隔多少个可复盘回合 |
@@ -160,8 +177,27 @@ dsh plugin add ./skill-evolution
 | `DSH_EVOLUTION_BASE_URL` | OpenAI-compatible 辅助端点（如 `https://host/v1`）。不设则复盘走宿主 subagent fork |
 | `DSH_EVOLUTION_API_KEY` | 辅助端点的 Bearer token |
 | `DSH_EVOLUTION_MODEL` | 辅助端点使用的模型名 |
-| `DSH_EVOLUTION_PORT` | 独立手机端服务的固定端口，默认 `18890` |
+| `DSH_EVOLUTION_PORT` | 覆盖独立手机端服务的 `httpPort` |
 | `DSH_HOME` | DSH 主目录，默认 `~/.dsh` |
+
+### 手机 HTTP 访问
+
+独立服务默认监听 `127.0.0.1:18890`，仅本机可达。`httpEnabled: false` 可关闭此监听器。修改 `httpEnabled`、`httpHost` 或 `httpPort` 后需重启插件；令牌修改在下次请求生效。挂载到宿主的 `/dsh-evolution` 路由会先执行宿主 Connection 的认证与 Host/Origin 检查；旧宿主没有该服务或方法时继续执行插件自己的令牌检查。
+
+如需从 LAN 或 Tailscale 访问，先生成强令牌（例如 `openssl rand -hex 32`），写入 `httpToken`，并把监听地址改成电脑的 LAN/Tailscale IP（也可显式设 `0.0.0.0`）。非回环监听地址未配置令牌时拒绝启动，并记录警告。用户侧插件配置示例：
+
+```yaml
+- id: skill-evolution
+  config:
+    httpEnabled: true
+    httpHost: '0.0.0.0'
+    httpPort: 18890
+    httpToken: '<替换为自行生成的令牌>'
+```
+
+重启插件后，在手机打开 `http://<电脑的LAN或Tailscale-IP>:18890/dsh-evolution/mobile?token=<URL编码后的令牌>`。页面会把令牌作为 Bearer 请求头传给后续 API。设置令牌后，每个请求（包括 `/`、`/dsh-evolution` 和 `/dsh-evolution/mobile`）都必须带 `Authorization: Bearer <token>` 或 `?token=<token>`。桌面 Web UI 也可在地址后加 `?token=<URL编码后的令牌>`。令牌先各自计算 SHA-256，再用 `crypto.timingSafeEqual` 比较等长摘要；缺失或错误均返回 401。状态与配置响应不会包含令牌。
+
+请把令牌 URL 当作密码保管，它可能留在浏览器历史中。普通 HTTP 不加密令牌与会话衍生数据；远程访问应使用 Tailscale 加密网络或 HTTPS 反向代理。宿主挂载路由仍需宿主自身登录，插件令牌是额外的一层认证。
 
 ### 命令与工具
 
@@ -177,7 +213,7 @@ dsh plugin add ./skill-evolution
 - **闸门挡不住「没价值」**：四道闸门只做静态检查（命名、frontmatter、禁词、体积），「这条经验值不值得记」仍由模型判断，草稿需要人看。
 - **界面只有中文**：`locale/en.json` 只覆盖插件名与描述，工作台没有英文 UI。
 - **交互卡片依赖宿主**：`evolution_review_center` 的卡片走宿主 `userQuestions` 服务；宿主没有这个服务时退化为返回中文简报文本，需要用户直接回复批示。
-- **本地 HTTP 无鉴权**：固定端口服务绑 `0.0.0.0:18890`，供本机或可信网络使用；端口被占用时静默跳过。
+- **远程 HTTP 需显式配置**：默认只监听回环地址，LAN/Tailscale 暴露必须设置令牌；监听错误会记录日志。加密传输与宿主认证要求见手机访问说明。
 - **`mode: apply` 会直接改正式技能库**：只对 `metadata.createdBy: agent` 的技能生效，默认仍是 `draft`。
 - **归档不释放磁盘**：移进 `.archive/`，要回收得自己删。
 - **正文上限 24000 字符**：超了必须拆到 `references/`。
@@ -187,13 +223,13 @@ dsh plugin add ./skill-evolution
 ## 开发
 
 ```bash
-npm test                # 70 个单元测试（node --test test/*.test.js）
+npm test                # 80 个测试，含 HTTP 安全回归（node --test test/*.test.mjs）
 npm run audit:parity    # 41 项能力对齐审计（37 项 Hermes 能力 + 4 项 DSH 独有）
 npm run audit:prompts   # 两段提示词逐字节保真度（LESSON_LAYER_BLOCK / _DO_NOT_CAPTURE_BLOCK）
 npm run sanitize        # 脱敏门禁，0 命中才通过
 ```
 
-需要 Node ≥ 20.11（`tools/*.mjs` 用 `import.meta.dirname`）。CI 会跑语法检查、70 个测试、两道审计和脱敏门禁。
+需要 Node ≥ 20.11（`tools/*.mjs` 用 `import.meta.dirname`），DSH 版本范围为 `>=0.2.2-rc.1 <0.3.0`。CI 会跑语法检查、单元测试、两道审计和脱敏门禁。
 
 ### 能力对齐与审计
 

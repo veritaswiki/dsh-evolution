@@ -17,9 +17,10 @@ window.__ModuleLoader__.load({
     const API_BASE = '/dsh-evolution/api';
 
     async function api(endpoint, options = {}) {
+      const token = new URLSearchParams(window.location.search).get('token');
       const res = await fetch(`${API_BASE}${endpoint}`, {
-        headers: { 'Content-Type': 'application/json' },
         ...options,
+        headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}), ...options.headers },
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok || data.ok === false) {

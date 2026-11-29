@@ -30,7 +30,12 @@ export const name = "skill-evolution";
 export const inject = ["agents", "subagents", "commands", "tools"];
 
 export const Config = z.object({
-  enabled: z.boolean().default(true).description("是否启用 DSH 自进化复盘"),
+  enabled: z.boolean().default(false).description("是否启用 DSH 自进化复盘（默认关闭，确认费用与隐私后启用）"),
+
+  httpEnabled: z.boolean().default(true).description("是否启动独立 HTTP 手机审批服务"),
+  httpHost: z.string().default("127.0.0.1").description("独立 HTTP 监听地址；非回环地址必须设置 httpToken"),
+  httpPort: z.number().default(18890).description("独立 HTTP 端口；DSH_EVOLUTION_PORT 可覆盖"),
+  httpToken: z.string().default("").description("HTTP 访问令牌；设置后所有 API 和手机页面均需认证"),
 
   skillsRoot: z
     .string()
@@ -82,6 +87,10 @@ function loadPersistedSettings(config) {
     if (!saved || typeof saved !== "object") return;
     for (const key of [
       "enabled",
+      "httpEnabled",
+      "httpHost",
+      "httpPort",
+      "httpToken",
       "mode",
       "minTurnsBetween",
       "minMinutesBetween",
@@ -269,6 +278,7 @@ export function apply(ctx, rawConfig = {}) {
   let curatorTimer;
   if (config.curatorEnabled) {
     const runCurator = async () => {
+      if (!config.enabled || !config.curatorEnabled) return;
       try {
         // 3a. 确定性状态转换（不需要模型）
         const counts = await applyAutomaticTransitions(skillsRoot, {
@@ -699,6 +709,10 @@ export function apply(ctx, rawConfig = {}) {
     if (!patch || typeof patch !== "object") return;
     for (const key of [
       "enabled",
+      "httpEnabled",
+      "httpHost",
+      "httpPort",
+      "httpToken",
       "mode",
       "minTurnsBetween",
       "minMinutesBetween",

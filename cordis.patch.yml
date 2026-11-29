@@ -3,19 +3,20 @@
 # 让 DSH 拥有 Hermes 的 closed learning loop：
 #   回合结束 → 采集快照 → fork 只读复盘 → 蒸馏成技能 → 闸门校验 → 落盘草稿 → 记账
 #
-# 默认启用：装上即开始工作，但只产草稿（见下方 mode），不会自动改写技能库。
+# 默认关闭：确认额外模型费用与会话摘录的隐私影响后，再将 enabled 改为 true。
 #
 # ⚠️ 默认 mode: draft —— 只写 ~/.dsh/skills/.staging/ 等人工审阅，
 #    绝不自动改写正式技能库。确认草稿质量后可用 /evolution approve <name> <批示> 提升。
-# 对齐 Hermes SKILL_PROMPT_DESC_LIMIT：将 DSH 全局技能目录描述上限从 500 收紧至 80 字符，防止目录膨胀
-- id: tool-skill
-  config:
-    catalogDescriptionMaxLength: 80
 - insert:
     - id: skill-evolution
       name: 'skill-evolution'
       config:
-        enabled: true
+        enabled: false
+        # 独立手机 HTTP 服务；非回环监听地址必须配置非空 httpToken
+        httpEnabled: true
+        httpHost: '127.0.0.1'
+        httpPort: 18890
+        httpToken: ''
         mode: draft
         # 技能根目录留空 = ~/.dsh/skills
         skillsRoot: ''
