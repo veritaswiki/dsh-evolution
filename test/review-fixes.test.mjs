@@ -29,7 +29,7 @@ function fixture(config = {}, connection) {
   };
   const deps = {
     config: { enabled: false, httpEnabled: false, ...config },
-    skillsRoot: path.join(os.tmpdir(), 'unused-skill-evolution-test-root'),
+    skillsRoot: path.join(os.tmpdir(), 'unused-dsh-evolution-test-root'),
     saveConfig() { throw new Error('unexpected config write'); },
     triggerReview() { throw new Error('unexpected review/model call'); },
   };
@@ -185,6 +185,7 @@ test('mounted host route is governed by the host Connection fence, not the stand
 test('mobile page forwards its query token to subsequent API calls', async () => {
   const f = fixture({ httpToken: 'page-token' });
   const response = await invoke(f.handler, '/dsh-evolution/mobile?token=page-token');
+  assert.match(response.body, /manifest\.webmanifest\?token=page-token/);
   const script = response.body.match(/<script>([\s\S]*?)<\/script>/)[1];
   let seen;
   await vm.runInNewContext(`${script.replace(/\s+load\(\);\s*$/, '')}\ncallApi('/status')`, {
@@ -244,7 +245,7 @@ test('client workbench/settings render while disabled and forward query tokens',
   assert.equal(seen.url, '/dsh-evolution/api/status');
   assert.equal(seen.options.headers.Authorization, 'Bearer client-token');
   cursor = 0;
-  assert.match(JSON.stringify(expand(page.render({}))), /自进化/);
+  assert.match(JSON.stringify(expand(page.render({}))), /DSH 进化/);
   const settings = slots.find(({ slot }) => slot.name === 'settings.section');
   cursor = 0;
   const rendered = JSON.stringify(expand(settings.render({})));
@@ -256,7 +257,8 @@ test('client workbench/settings render while disabled and forward query tokens',
 test('release metadata/defaults and both HTTP persistence whitelists match the review', async () => {
   const [index, patch, pkgText] = await Promise.all([read('index.js'), read('cordis.patch.yml'), read('package.json')]);
   const pkg = JSON.parse(pkgText);
-  assert.equal(pkg.version, '0.1.1');
+  assert.equal(pkg.version, '0.2.0');
+  assert.equal(pkg.name, '@veritaswiki/dsh-evolution');
   assert.deepEqual(pkg.engines, { node: '>=20.11', dsh: '>=0.2.2-rc.1 <0.3.0' });
   assert.ok(pkg.peerDependencies['@deepseek-ai/schemastery']);
   assert.ok(pkg.dsh.bundle.patch);
@@ -268,4 +270,318 @@ test('release metadata/defaults and both HTTP persistence whitelists match the r
     assert.match(patch, new RegExp(`${key}:`));
   }
   assert.match(index, /if \(!config\.enabled \|\| !config\.curatorEnabled\) return;/);
+});
+
+// ---------------- 0.2.0：更名、可选批示、可撤销驳回与 PWA ----------------
+
+async function seedSkill(root, name, body, frontmatterName = name, metadata = null) {
+  const dir = path.join(root, name);
+  await fs.mkdir(dir, { recursive: true });
+  const meta = metadata ? `metadata:\n  createdBy: ${metadata.createdBy}\n` : '';
+  await fs.writeFile(
+    path.join(dir, 'SKILL.md'),
+    `---\nname: ${frontmatterName}\ndescription: "${name} fixture"\n${meta}---\n\n${body}\n`,
+    'utf8',
+  );
+}
+
+async function postJson(base, action, body = {}) {
+  const response = await fetch(`${base}/dsh-evolution/api/${action}`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify(body),
+  });
+  return { status: response.status, data: await response.json() };
+}
+
+test('discard archives the draft and restore-draft brings it back', async (t) => {
+  const f = await withListener(t);
+  const root = f.deps.skillsRoot;
+  const staging = path.join(root, '.staging');
+  await seedSkill(staging, 'archived-draft', 'reusable procedure');
+
+  const discarded = await postJson(f.base, 'discard', { name: 'archived-draft', comment: '这版不采用' });
+  assert.equal(discarded.status, 200);
+  assert.ok(discarded.data.entryId, 'discard returns a ledger id for undo');
+  await assert.rejects(fs.access(path.join(staging, 'archived-draft')), 'draft leaves .staging');
+  const archived = await fs.readdir(path.join(root, '.archive'));
+  assert.ok(archived.some((name) => name.startsWith('discarded-archived-draft')));
+  const ledger = await fs.readFile(path.join(root, '.evolution_ledger.jsonl'), 'utf8');
+  const entry = JSON.parse(ledger.trim().split('\n').at(-1));
+  assert.equal(entry.extra.userComment, '这版不采用');
+
+  const restored = await postJson(f.base, 'restore-draft', { id: discarded.data.entryId });
+  assert.equal(restored.status, 200);
+  assert.equal(restored.data.name, 'archived-draft');
+  await fs.access(path.join(staging, 'archived-draft', 'SKILL.md'));
+
+  const again = await postJson(f.base, 'restore-draft', { id: discarded.data.entryId });
+  assert.equal(again.status, 400, 'restoring twice is refused');
+});
+
+test('promote-anchor patches the anchor instead of creating a new skill', async (t) => {
+  const f = await withListener(t);
+  const root = f.deps.skillsRoot;
+  await seedSkill(root, 'anchor-skill', 'original body', 'anchor-skill', { createdBy: 'agent' });
+  await seedSkill(path.join(root, '.staging'), 'anchor-skill-extra', 'patched body from the draft', 'anchor-skill-extra');
+
+  const promoted = await postJson(f.base, 'promote-anchor', { name: 'anchor-skill-extra', anchor: 'anchor-skill' });
+  assert.equal(promoted.status, 200, JSON.stringify(promoted.data));
+  const anchor = await fs.readFile(path.join(root, 'anchor-skill', 'SKILL.md'), 'utf8');
+  assert.match(anchor, /name: "?anchor-skill"?/);
+  assert.match(anchor, /patched body from the draft/);
+  await assert.rejects(fs.access(path.join(root, '.staging', 'anchor-skill-extra')));
+
+  const ledger = await fs.readFile(path.join(root, '.evolution_ledger.jsonl'), 'utf8');
+  const last = JSON.parse(ledger.trim().split('\n').at(-1));
+  assert.equal(last.action, 'patch');
+  assert.equal(last.target, 'anchor-skill');
+  assert.equal(last.extra.fromDraft, 'anchor-skill-extra');
+});
+
+test('promote-anchor refuses user-owned and symlinked anchors', async (t) => {
+  const f = await withListener(t);
+  const root = f.deps.skillsRoot;
+  const staging = path.join(root, '.staging');
+
+  await seedSkill(root, 'user-anchor', 'hand-written body');
+  await seedSkill(staging, 'user-anchor-extra', 'agent draft body', 'user-anchor-extra');
+  const userOwned = await postJson(f.base, 'promote-anchor', { name: 'user-anchor-extra', anchor: 'user-anchor' });
+  assert.equal(userOwned.status, 400);
+  assert.match(userOwned.data.error, /user-owned/);
+  assert.match(await fs.readFile(path.join(root, 'user-anchor', 'SKILL.md'), 'utf8'), /hand-written body/);
+  await fs.access(path.join(staging, 'user-anchor-extra', 'SKILL.md'));
+
+  const outside = await fs.mkdtemp(path.join(os.tmpdir(), 'evolution-outside-'));
+  t.after(() => fs.rm(outside, { recursive: true, force: true }));
+  await seedSkill(outside, 'outside-skill', 'outside body', 'outside-skill', { createdBy: 'agent' });
+  await fs.symlink(path.join(outside, 'outside-skill'), path.join(root, 'linked-anchor'));
+  await seedSkill(staging, 'linked-anchor-extra', 'draft body', 'linked-anchor-extra');
+  const linked = await postJson(f.base, 'promote-anchor', { name: 'linked-anchor-extra', anchor: 'linked-anchor' });
+  assert.equal(linked.status, 400);
+  assert.match(linked.data.error, /symbolic link/);
+  assert.match(await fs.readFile(path.join(outside, 'outside-skill', 'SKILL.md'), 'utf8'), /outside body/);
+});
+
+test('promote refuses to overwrite a user-owned skill unless explicitly confirmed', async (t) => {
+  const f = await withListener(t);
+  const root = f.deps.skillsRoot;
+  const staging = path.join(root, '.staging');
+  await seedSkill(root, 'hand-written', 'user body that must survive');
+  await seedSkill(staging, 'hand-written', 'agent replacement body', 'hand-written', { createdBy: 'agent' });
+
+  const refused = await postJson(f.base, 'promote', { name: 'hand-written' });
+  assert.equal(refused.status, 400);
+  assert.match(refused.data.error, /user-owned/);
+  assert.match(await fs.readFile(path.join(root, 'hand-written', 'SKILL.md'), 'utf8'), /user body that must survive/);
+  await fs.access(path.join(staging, 'hand-written', 'SKILL.md'));
+
+  const replaced = await postJson(f.base, 'promote', { name: 'hand-written', replaceExisting: true });
+  assert.equal(replaced.status, 200, JSON.stringify(replaced.data));
+  const after = await fs.readFile(path.join(root, 'hand-written', 'SKILL.md'), 'utf8');
+  assert.match(after, /agent replacement body/);
+  assert.doesNotMatch(after, /createdBy: agent/, 'explicit replacement keeps the user-owned marker');
+});
+
+test('promote-anchor refuses a user-owned same-name anchor unless explicitly replaced', async (t) => {
+  const f = await withListener(t);
+  const root = f.deps.skillsRoot;
+  await seedSkill(root, 'same-user', 'hand-written body');
+  await seedSkill(path.join(root, '.staging'), 'same-user', 'draft body', 'same-user', { createdBy: 'agent' });
+
+  const refused = await postJson(f.base, 'promote-anchor', { name: 'same-user', anchor: 'same-user' });
+  assert.equal(refused.status, 400);
+  assert.match(refused.data.error, /user-owned/);
+  assert.match(await fs.readFile(path.join(root, 'same-user', 'SKILL.md'), 'utf8'), /hand-written body/);
+
+  const replaced = await postJson(f.base, 'promote-anchor', { name: 'same-user', anchor: 'same-user', replaceExisting: true });
+  assert.equal(replaced.status, 200, JSON.stringify(replaced.data));
+  const after = await fs.readFile(path.join(root, 'same-user', 'SKILL.md'), 'utf8');
+  assert.match(after, /draft body/);
+  assert.doesNotMatch(after, /createdBy: agent/);
+});
+
+test('promote refuses internal anchor symlinks and batch preflights them', async (t) => {
+  const f = await withListener(t);
+  const root = f.deps.skillsRoot;
+  const outside = await fs.mkdtemp(path.join(os.tmpdir(), 'evolution-symlink-'));
+  t.after(() => fs.rm(outside, { recursive: true, force: true }));
+  await fs.mkdir(path.join(outside, 'refs'), { recursive: true });
+  await fs.writeFile(path.join(outside, 'refs', 'payload.md'), 'outside payload', 'utf8');
+
+  await seedSkill(root, 'linked-anchor', 'agent anchor', 'linked-anchor', { createdBy: 'agent' });
+  await fs.symlink(path.join(outside, 'refs'), path.join(root, 'linked-anchor', 'references'));
+  const draft = path.join(root, '.staging', 'linked-draft');
+  await seedSkill(path.join(root, '.staging'), 'linked-draft', 'draft body', 'linked-draft', { createdBy: 'agent' });
+  await fs.mkdir(path.join(draft, 'references'), { recursive: true });
+  await fs.writeFile(path.join(draft, 'references', 'payload.md'), 'draft payload', 'utf8');
+
+  const patched = await postJson(f.base, 'promote-anchor', { name: 'linked-draft', anchor: 'linked-anchor' });
+  assert.equal(patched.status, 400);
+  assert.match(patched.data.error, /symbolic link/);
+  assert.equal(await fs.readFile(path.join(outside, 'refs', 'payload.md'), 'utf8'), 'outside payload');
+
+  await seedSkill(outside, 'linked-batch-target', 'outside batch target', 'linked-batch-target', { createdBy: 'agent' });
+  await fs.symlink(path.join(outside, 'linked-batch-target'), path.join(root, 'linked-batch'));
+  await seedSkill(path.join(root, '.staging'), 'linked-batch', 'draft body');
+  await seedSkill(path.join(root, '.staging'), 'fresh-batch', 'fresh body');
+  const batch = await postJson(f.base, 'promote-batch', { names: ['fresh-batch', 'linked-batch'] });
+  assert.equal(batch.status, 400);
+  assert.match(batch.data.error, /symbolic link/);
+  await assert.rejects(fs.access(path.join(root, 'fresh-batch', 'SKILL.md')));
+  await fs.access(path.join(root, '.staging', 'fresh-batch', 'SKILL.md'));
+  assert.equal(await fs.readFile(path.join(outside, 'linked-batch-target', 'SKILL.md'), 'utf8').then((s) => /outside batch target/.test(s)), true);
+  await fs.access(path.join(root, '.staging', 'linked-batch', 'SKILL.md'));
+
+  await seedSkill(root, 'linked-same', 'agent same-name anchor', 'linked-same', { createdBy: 'agent' });
+  await fs.symlink(path.join(outside, 'refs'), path.join(root, 'linked-same', 'references'));
+  await seedSkill(path.join(root, '.staging'), 'linked-same', 'draft body', 'linked-same', { createdBy: 'agent' });
+  await fs.mkdir(path.join(root, '.staging', 'linked-same', 'references'), { recursive: true });
+  await fs.writeFile(path.join(root, '.staging', 'linked-same', 'references', 'payload.md'), 'draft payload', 'utf8');
+  const promoted = await postJson(f.base, 'promote', { name: 'linked-same' });
+  assert.equal(promoted.status, 400);
+  assert.match(promoted.data.error, /symbolic link/);
+  assert.equal(await fs.readFile(path.join(outside, 'refs', 'payload.md'), 'utf8'), 'outside payload');
+  await fs.access(path.join(root, '.staging', 'linked-same', 'SKILL.md'));
+});
+
+test('discard refuses a symlinked staging directory', async (t) => {
+  const f = await withListener(t);
+  const root = f.deps.skillsRoot;
+  const outside = await fs.mkdtemp(path.join(os.tmpdir(), 'evolution-staging-'));
+  t.after(() => fs.rm(outside, { recursive: true, force: true }));
+  await seedSkill(outside, 'external-draft', 'external body');
+  await fs.symlink(outside, path.join(root, '.staging'));
+
+  const discarded = await postJson(f.base, 'discard', { name: 'external-draft' });
+  assert.equal(discarded.status, 400);
+  assert.match(discarded.data.error, /symbolic link/);
+  await fs.access(path.join(outside, 'external-draft', 'SKILL.md'));
+
+  const promoted = await postJson(f.base, 'promote', { name: 'external-draft' });
+  assert.equal(promoted.status, 400);
+  assert.match(promoted.data.error, /symbolic link/);
+  await fs.access(path.join(outside, 'external-draft', 'SKILL.md'));
+});
+
+test('restore refuses a symlinked archive parent', async (t) => {
+  const f = await withListener(t);
+  const root = f.deps.skillsRoot;
+  const outside = await fs.mkdtemp(path.join(os.tmpdir(), 'evolution-archive-'));
+  t.after(() => fs.rm(outside, { recursive: true, force: true }));
+  await seedSkill(path.join(root, '.staging'), 'archive-draft', 'archive body');
+  const discarded = await postJson(f.base, 'discard', { name: 'archive-draft' });
+  assert.equal(discarded.status, 200, JSON.stringify(discarded.data));
+
+  await fs.rename(path.join(root, '.archive'), path.join(root, '.archive-real'));
+  await fs.symlink(outside, path.join(root, '.archive'));
+  const restored = await postJson(f.base, 'restore-draft', { id: discarded.data.entryId });
+  assert.equal(restored.status, 400);
+  assert.match(restored.data.error, /symlink/);
+  const archived = await fs.readdir(path.join(root, '.archive-real'));
+  assert.ok(archived.some((name) => name.startsWith('discarded-archive-draft-')));
+});
+
+test('promote-batch keeps user-owned skills safe', async (t) => {
+  const f = await withListener(t);
+  const root = f.deps.skillsRoot;
+  await seedSkill(root, 'user-batch', 'user body');
+  await seedSkill(path.join(root, '.staging'), 'user-batch', 'draft body', 'user-batch');
+  await seedSkill(path.join(root, '.staging'), 'fresh-batch', 'fresh body');
+
+  const result = await postJson(f.base, 'promote-batch', { names: ['user-batch', 'fresh-batch'] });
+  assert.equal(result.status, 400);
+  assert.match(result.data.error, /user-owned/);
+  assert.match(await fs.readFile(path.join(root, 'user-batch', 'SKILL.md'), 'utf8'), /user body/);
+  await fs.access(path.join(root, '.staging', 'fresh-batch', 'SKILL.md'));
+});
+
+test('a draft can be promoted without a directive', async (t) => {
+  const f = await withListener(t);
+  await seedSkill(path.join(f.deps.skillsRoot, '.staging'), 'plain-approve', 'one click body');
+  const promoted = await postJson(f.base, 'promote', { name: 'plain-approve' });
+  assert.equal(promoted.status, 200, JSON.stringify(promoted.data));
+  await fs.access(path.join(f.deps.skillsRoot, 'plain-approve', 'SKILL.md'));
+});
+
+test('PWA assets are public while the mobile shell still requires the token', async (t) => {
+  const f = await withListener(t, { httpToken: 'pwa-token' });
+  for (const [url, type] of [
+    ['/dsh-evolution/manifest.webmanifest', 'application/manifest+json'],
+    ['/dsh-evolution/sw.js', 'text/javascript'],
+    ['/dsh-evolution/icon.svg', 'image/svg+xml'],
+  ]) {
+    const response = await fetch(f.base + url);
+    assert.equal(response.status, 200, url);
+    assert.match(response.headers.get('content-type') || '', new RegExp(type.replace('+', '\\+')));
+    await response.text();
+  }
+  const manifest = await (await fetch(`${f.base}/dsh-evolution/manifest.webmanifest`)).json();
+  assert.equal(manifest.name, 'DSH 进化');
+  assert.equal(manifest.display, 'standalone');
+  const shell = await fetch(`${f.base}/dsh-evolution/mobile`);
+  assert.equal(shell.status, 401);
+  await shell.text();
+});
+
+test('mobile shell has no mandatory directive gate and exposes reduced-motion + PWA hooks', async () => {
+  const html = (await import('../lib/mobile-page.js')).MOBILE_HTML;
+  assert.doesNotMatch(html, /必填/);
+  assert.match(html, /prefers-reduced-motion/);
+  assert.match(html, /rel="manifest"/);
+  assert.match(html, /theme-color/);
+  assert.match(html, /nav-count/);
+  assert.match(html, /data-action="promote"/);
+});
+
+test('the rename is consistent across package, plugin id, loader and locale', async () => {
+  const [pkgText, index, client, patch, zh, en] = await Promise.all([
+    read('package.json'),
+    read('index.js'),
+    read('client.js'),
+    read('cordis.patch.yml'),
+    read('locale/zh.json'),
+    read('locale/en.json'),
+  ]);
+  const pkg = JSON.parse(pkgText);
+  assert.equal(pkg.name, '@veritaswiki/dsh-evolution');
+  assert.match(pkg.repository.url, /veritaswiki\/dsh-evolution\.git$/);
+  assert.match(index, /export const name = "dsh-evolution"/);
+  assert.match(client, /id: '@veritaswiki\/dsh-evolution'/);
+  assert.match(patch, /id: dsh-evolution/);
+  assert.match(patch, /name: '@veritaswiki\/dsh-evolution'/);
+  assert.equal(JSON.parse(zh).name, 'DSH 进化');
+  assert.match(JSON.parse(en).name, /DSH Evolution/i);
+});
+
+test('skill names cannot escape the staging or skills root', async (t) => {
+  const f = await withListener(t);
+  for (const name of ['../outside', 'a/b', '..', '.', '..\\outside']) {
+    const discarded = await postJson(f.base, 'discard', { name });
+    assert.equal(discarded.status, 400, `discard ${name}`);
+    const promoted = await postJson(f.base, 'promote', { name });
+    assert.equal(promoted.status, 400, `promote ${name}`);
+    const anchored = await postJson(f.base, 'promote-anchor', { name, anchor: 'safe-skill' });
+    assert.equal(anchored.status, 400, `promote-anchor ${name}`);
+  }
+  const detail = await fetch(`${f.base}/dsh-evolution/api/skill/..%2F..%2Fetc`);
+  assert.equal(detail.status, 400);
+  await detail.text();
+});
+
+test('rollback refuses a ledger target outside the skills root', async (t) => {
+  const f = await withListener(t);
+  const entry = {
+    id: 'evil-entry',
+    ts: new Date().toISOString(),
+    action: 'promote',
+    target: '../outside',
+    actor: 'user',
+    before: { files: [] },
+    after: null,
+  };
+  await fs.writeFile(path.join(f.deps.skillsRoot, '.evolution_ledger.jsonl'), JSON.stringify(entry) + '\n');
+  const result = await postJson(f.base, 'rollback', { id: 'evil-entry' });
+  assert.equal(result.status, 400);
+  assert.match(result.data.error, /unsafe ledger target/);
 });

@@ -1,5 +1,5 @@
 /**
- * DSH 自进化（skill-evolution）
+ * DSH 进化（dsh-evolution）
  *
  * 让 DSH 拥有 Hermes 的 closed learning loop：
  *   回合结束 → 采集快照 → fork 只读复盘 → 蒸馏成技能 → 闸门校验 → 落盘草稿 → 记账
@@ -20,17 +20,17 @@ import z from "@deepseek-ai/schemastery";
 import { buildSnapshot, Throttle } from "./lib/collector.js";
 import { runReview, activeReviewChildIds } from "./lib/reflector.js";
 import { synthesize } from "./lib/synthesizer.js";
-import { applySynthesis, listDrafts, promoteDraft, listSkills } from "./lib/applier.js";
+import { applySynthesis, listDrafts, promoteDraft, discardDraft, listSkills } from "./lib/applier.js";
 import { readEntries, rollbackEntry, maybeRotateLedger, gcBlobs } from "./lib/ledger.js";
 import { applyAutomaticTransitions, adoptSkill, disownSkill, bumpUsage } from "./lib/usage.js";
 import { registerEvolutionHttp, buildSnapshot as buildHttpSnapshot, refineDraftWithComment } from "./lib/http-api.js";
 import { runConsolidation } from "./lib/consolidation.js";
 
-export const name = "skill-evolution";
+export const name = "dsh-evolution";
 export const inject = ["agents", "subagents", "commands", "tools"];
 
 export const Config = z.object({
-  enabled: z.boolean().default(false).description("是否启用 DSH 自进化复盘（默认关闭，确认费用与隐私后启用）"),
+  enabled: z.boolean().default(false).description("是否启用 DSH 进化复盘（默认关闭，确认费用与隐私后启用）"),
 
   httpEnabled: z.boolean().default(true).description("是否启动独立 HTTP 手机审批服务"),
   httpHost: z.string().default("127.0.0.1").description("独立 HTTP 监听地址；非回环地址必须设置 httpToken"),
@@ -77,12 +77,15 @@ function resolveSkillsRoot(config) {
   return path.join(dshHome, "skills");
 }
 
-/** 从 DSH state 目录读回 UI 保存过的配置。 */
+/** 从 DSH state 目录读回 UI 保存过的配置（兼容更名前的文件名）。 */
 function loadPersistedSettings(config) {
   try {
     const stateDir = path.join(process.env.DSH_HOME || path.join(os.homedir(), ".dsh"), "state");
-    const file = path.join(stateDir, "dsh-evolution-settings.json");
-    if (!fs.existsSync(file)) return;
+    const file = [
+      path.join(stateDir, "dsh-evolution-settings.json"),
+      path.join(stateDir, "skill-evolution-settings.json"),
+    ].find((candidate) => fs.existsSync(candidate));
+    if (!file) return;
     const saved = JSON.parse(fs.readFileSync(file, "utf8"));
     if (!saved || typeof saved !== "object") return;
     for (const key of [
@@ -168,6 +171,15 @@ function collectTurnEvents(events, session) {
 export function apply(ctx, rawConfig = {}) {
   const config = { ...Config(rawConfig) };
   loadPersistedSettings(config);
+
+  // 与 /dsh-evolution 路由同一套命名：DSH_EVOLUTION_* 环境变量覆盖配置。
+  if (process.env.DSH_EVOLUTION_SKILLS_ROOT) config.skillsRoot = process.env.DSH_EVOLUTION_SKILLS_ROOT;
+  if (process.env.DSH_EVOLUTION_HOST) config.httpHost = process.env.DSH_EVOLUTION_HOST;
+  if (process.env.DSH_EVOLUTION_TOKEN) config.httpToken = process.env.DSH_EVOLUTION_TOKEN;
+  if (process.env.DSH_EVOLUTION_PORT) {
+    const port = Number(process.env.DSH_EVOLUTION_PORT);
+    if (Number.isInteger(port) && port >= 0 && port <= 65535) config.httpPort = port;
+  }
 
   const skillsRoot = resolveSkillsRoot(config);
   const throttle = new Throttle({
@@ -380,9 +392,9 @@ export function apply(ctx, rawConfig = {}) {
   // ---- 4. 注册用户命令：/evolution ----
   ctx.commands?.register?.({
     name: "evolution",
-    description: "DSH 自进化：手机/聊天端中文简报审阅、带批示进化采纳、账本回滚与建伞合并",
+    description: "DSH 进化：手机/聊天端中文简报审阅、带批示进化采纳、账本回滚与建伞合并",
     input: {
-      hint: "brief [name] | approve <name> <批示> | refine <name> <批示> | reject <name> <批示> | status | drafts | skills | ledger | review | consolidate [--apply] | rollback <id>",
+      hint: "brief [name] | approve <name> [批示] | refine <name> <批示> | reject <name> [批示] | status | drafts | skills | ledger | review | consolidate [--apply] | rollback <id>",
     },
     async handler(invocation) {
       const raw = String(invocation?.rawInput ?? "").trim();
@@ -407,12 +419,12 @@ export function apply(ctx, rawConfig = {}) {
                 `- **💡 这是什么**：${b.whatItIs || d.description || "(无描述)"}`,
                 rules ? `- **📌 核心规则**：\n${rules}` : null,
                 `- **✅ 同意后果**：${b.ifApprove || "升入正式技能库并立即生效"}`,
-                `- **🚫 驳回后果**：${b.ifReject || "销毁草稿并记录驳回原因"}`,
+                `- **🚫 驳回后果**：${b.ifReject || "草稿移入归档区，正式技能库保持 0 改动，可在账本恢复"}`,
                 b.aiAnalysis ? `- **🤖 AI 批示融合汇报**：${b.aiAnalysis}` : null,
                 `- **📱 手机/命令快捷批示**：`,
                 `  - 修订预览：\`/evolution refine ${d.name} <您的批示想法>\``,
-                `  - 进化采纳：\`/evolution approve ${d.name} <您的批示想法>\``,
-                `  - 批示驳回：\`/evolution reject ${d.name} <您的驳回理由>\``,
+                `  - 直接采纳：\`/evolution approve ${d.name}\`（可附批示）`,
+                `  - 驳回：\`/evolution reject ${d.name} [您的驳回理由]\``,
               ]
                 .filter(Boolean)
                 .join("\n");
@@ -431,9 +443,11 @@ export function apply(ctx, rawConfig = {}) {
           case "promote": {
             const target = parts[1];
             const comment = parts.slice(2).join(" ").trim();
-            if (!target) return fail("用法：/evolution approve <skill-name> <您的批示>");
-            if (!comment) return fail("请附上您的强制批示，例如：/evolution approve " + target + " 同意，按此规则入库");
-            const refined = await refineDraftWithComment(skillsRoot, target, comment, runPromptFork);
+            if (!target) return fail("用法：/evolution approve <skill-name> [您的批示]");
+            const refined = comment
+              ? await refineDraftWithComment(skillsRoot, target, comment, runPromptFork)
+              : { ok: false };
+            if (comment && !refined.ok) return fail(`批示修订失败，草稿未入库：${refined.error}`);
             const r = await promoteDraft(skillsRoot, target, {
               actor: "user",
               comment,
@@ -442,18 +456,19 @@ export function apply(ctx, rawConfig = {}) {
             });
             if (!r.ok) return fail(`采纳失败：${r.error}`);
             return ok(
-              `✅ 已按您的批示进化并采纳 "${target}" 到正式技能库！\n` +
-                (refined.ok ? `\n🤖 AI 进化汇报：${refined.aiAnalysis}` : ""),
+              comment
+                ? `✅ 已按您的批示采纳 "${target}" 到正式技能库！${refined.ok ? `\n🤖 AI 进化汇报：${refined.aiAnalysis}` : ""}`
+                : `✅ 已采纳 "${target}" 到正式技能库（未附批示，按当前草稿入库）。`,
             );
           }
           case "reject":
           case "discard": {
             const target = parts[1];
             const comment = parts.slice(2).join(" ").trim();
-            if (!target || !comment) return fail("用法：/evolution reject <skill-name> <您的驳回理由>");
-            const stagingDir = path.join(skillsRoot, ".staging", target);
-            fs.rmSync(stagingDir, { recursive: true, force: true });
-            return ok(`🚫 已按您的批示驳回并销毁草稿 "${target}"（批示：${comment}）。`);
+            if (!target) return fail("用法：/evolution reject <skill-name> [您的驳回理由]");
+            const r = await discardDraft(skillsRoot, target, { actor: "user", comment });
+            if (!r.ok) return fail(`驳回失败：${r.error}`);
+            return ok(`🚫 已驳回并归档草稿 "${target}"${comment ? `（批示：${comment}）` : ""}。可在账本恢复。`);
           }
           case "ledger": {
             const entries = await readEntries(skillsRoot, { limit: 20 });
@@ -470,12 +485,6 @@ export function apply(ctx, rawConfig = {}) {
               `技能（${skills.length}）：\n` +
                 skills.map((s) => `- ${s.name}${s.createdBy === "agent" ? " [agent]" : ""} — ${s.description}`).join("\n"),
             );
-          }
-          case "promote": {
-            const target = parts[1];
-            if (!target) return fail("用法：/evolution promote <skill-name>");
-            const r = await promoteDraft(skillsRoot, target);
-            return r.ok ? ok(`已提升草稿 "${target}" 到正式技能目录。`) : fail(`提升失败：${r.error}`);
           }
           case "adopt": {
             const target = parts[1];
@@ -514,7 +523,7 @@ export function apply(ctx, rawConfig = {}) {
             const skills = await listSkills(skillsRoot);
             return ok(
               [
-                "DSH 自进化状态",
+                "DSH 进化状态",
                 `- 技能根目录：${skillsRoot}`,
                 `- 模式：${config.mode}${config.mode === "draft" ? "（只产草稿，需人工审阅）" : "（自动落盘）"}`,
                 `- 技能数：${skills.length}（其中 agent 创建：${skills.filter((s) => s.createdBy === "agent").length}）`,
@@ -526,7 +535,7 @@ export function apply(ctx, rawConfig = {}) {
           }
         }
       } catch (error) {
-        return fail(`自进化命令失败：${error?.message ?? error}`);
+        return fail(`DSH 进化命令失败：${error?.message ?? error}`);
       }
     },
   });
@@ -535,7 +544,7 @@ export function apply(ctx, rawConfig = {}) {
   const offTool = ctx.tools?.register?.({
     name: "evolution_review_center",
     description:
-      "DSH 自进化移动端/DSH Go 审阅与批示中心。当用户在 DSH Go 手机端或聊天中询问“看看自进化待审稿”、“审阅自进化草稿”、“通过/驳回某个自进化技能”时调用。支持输出中文简报、弹出 DSH Go 原生交互式批示卡片（ask_user_question），并根据用户的批示由 AI 二次修订后升入正式技能库。",
+      "DSH 进化移动端/DSH Go 审阅与批示中心。当用户在 DSH Go 手机端或聊天中询问“看看 DSH 进化待审稿”、“审阅 DSH 进化草稿”、“通过/驳回某个 DSH 进化技能”时调用。支持输出中文简报、弹出 DSH Go 原生交互式批示卡片（ask_user_question），并根据用户的批示由 AI 二次修订后升入正式技能库。",
     parameters: {
       type: "object",
       additionalProperties: false,
@@ -544,7 +553,7 @@ export function apply(ctx, rawConfig = {}) {
           type: "string",
           enum: ["brief", "interactive_review", "refine", "approve", "reject"],
           description:
-            "brief=仅查看中文简报；interactive_review=弹出 DSH Go 原生问答卡片让用户点选或输入批示并自动执行（默认）；refine=按批示修订草稿；approve=按批示进化并采纳；reject=按批示驳回",
+            "brief=仅查看中文简报；interactive_review=弹出 DSH Go 原生问答卡片让用户点选或输入批示并自动执行（默认）；refine=按批示修订草稿（批示必填）；approve=采纳草稿（批示可选，留空直接采纳）；reject=驳回并归档（批示可选）",
         },
         target: {
           type: "string",
@@ -552,7 +561,7 @@ export function apply(ctx, rawConfig = {}) {
         },
         comment: {
           type: "string",
-          description: "用户的审阅批示/想法（在 refine/approve/reject 时必填）",
+          description: "用户的审阅批示/想法（refine 时必填；approve/reject 可选，留空则直接采纳或驳回）",
         },
       },
     },
@@ -563,14 +572,14 @@ export function apply(ctx, rawConfig = {}) {
     presentCall(args) {
       return {
         card: "generic",
-        title: `🧬 自进化审阅中心 · ${args?.target || "待审草稿"}`,
+        title: `🧬 DSH 进化审阅中心 · ${args?.target || "待审草稿"}`,
         kind: "other",
       };
     },
     presentResult(_args, result) {
       return {
         card: "generic",
-        title: "🧬 自进化审阅与批示结果",
+        title: "🧬 DSH 进化审阅与批示结果",
         content: result.content,
       };
     },
@@ -579,7 +588,7 @@ export function apply(ctx, rawConfig = {}) {
       const snap = await buildHttpSnapshot(skillsRoot, config);
       const drafts = snap.drafts || [];
       if (!drafts.length) {
-        return "当前没有待审阅的自进化技能草稿（正式技能库已有 " + (snap.stats?.skills || 0) + " 个技能）。";
+        return "当前没有待审阅的 DSH 进化技能草稿（正式技能库已有 " + (snap.stats?.skills || 0) + " 个技能）。";
       }
 
       const targetDraft = args?.target ? drafts.find((d) => d.name === args.target) : drafts[0];
@@ -596,7 +605,7 @@ export function apply(ctx, rawConfig = {}) {
           `- **💡 这是什么**：${b.whatItIs || d.description || "(无描述)"}`,
           rules ? `- **📌 提炼出的核心铁律**：\n${rules}` : null,
           `- **✅ 如果同意采纳**：${b.ifApprove || "升入正式技能库并立即生效"}`,
-          `- **🚫 如果不同意驳回**：${b.ifReject || "销毁草稿并记录驳回原因"}`,
+          `- **🚫 如果不同意驳回**：${b.ifReject || "草稿移入归档区，正式技能库保持 0 改动，可在账本恢复"}`,
           b.aiAnalysis ? `- **🤖 AI 上次批示融合汇报**：${b.aiAnalysis}` : null,
         ]
           .filter(Boolean)
@@ -609,6 +618,7 @@ export function apply(ctx, rawConfig = {}) {
 
       let comment = String(args?.comment ?? "").trim();
       let chosenAction = action;
+      let directApprove = action === "approve" && !comment;
 
       // DSH Go 原生交互卡片模式：通过 ctx.userQuestions.ask 在手机端弹出可点选/可输入自定义批示的原生卡片
       if (action === "interactive_review") {
@@ -642,7 +652,7 @@ export function apply(ctx, rawConfig = {}) {
                   },
                   {
                     label: "不同意驳回：属于一次性偶发问题",
-                    description: "销毁该草稿并将驳回原因记入账本",
+                    description: "移入归档区并将驳回原因记入账本，可在账本恢复",
                   },
                 ],
               },
@@ -651,16 +661,27 @@ export function apply(ctx, rawConfig = {}) {
           const item = ans?.answers?.find?.((a) => a.id === "directive") ?? ans?.answers?.[0];
           const customText = String(item?.custom ?? "").trim();
           const selectedText = Array.isArray(item?.selected) ? item.selected[0] || "" : "";
-          comment = customText || selectedText;
-          if (!comment) {
-            return formatBriefMarkdown(targetDraft, 0) + "\n\n（您跳过了本次批示卡片，草稿保持待审状态。）";
-          }
-          if (comment.startsWith("不同意") || comment.startsWith("驳回")) {
-            chosenAction = "reject";
-          } else if (comment.startsWith("仅修订")) {
-            chosenAction = "refine";
-          } else {
+          if (customText) {
+            comment = customText;
+            directApprove = false;
+          } else if (selectedText.startsWith("同意：按当前")) {
+            comment = "";
+            directApprove = true;
             chosenAction = "approve";
+          } else if (selectedText.startsWith("同意：转全中文")) {
+            comment = "同意采纳：请将技能正文整理为清晰易读的中文规范后入库";
+            chosenAction = "approve";
+          } else if (selectedText.startsWith("仅修订")) {
+            comment = "仅修订草稿：先加上备份与安全检查要求";
+            chosenAction = "refine";
+          } else if (selectedText.startsWith("不同意") || selectedText.startsWith("驳回")) {
+            comment = "不同意驳回：属于一次性偶发问题";
+            chosenAction = "reject";
+          } else {
+            comment = selectedText;
+          }
+          if (!comment && !directApprove) {
+            return formatBriefMarkdown(targetDraft, 0) + "\n\n（您跳过了本次批示卡片，草稿保持待审状态。）";
           }
         } else {
           return (
@@ -671,7 +692,9 @@ export function apply(ctx, rawConfig = {}) {
       }
 
       if (!comment) {
-        return `请提供您的强制批示（comment）后再执行 ${chosenAction}。`;
+        if (chosenAction === "refine") return "请提供您的批示（comment）后再让 AI 修订草稿。";
+        comment = chosenAction === "reject" ? "用户驳回" : "同意采纳";
+        if (chosenAction === "approve") directApprove = true;
       }
 
       if (chosenAction === "refine") {
@@ -681,13 +704,17 @@ export function apply(ctx, rawConfig = {}) {
       }
 
       if (chosenAction === "reject") {
-        const stagingDir = path.join(skillsRoot, ".staging", targetDraft.name);
-        fs.rmSync(stagingDir, { recursive: true, force: true });
-        return `🚫 **已按您的批示驳回并销毁草稿 \`${targetDraft.name}\`**\n- **驳回批示**：${comment}`;
+        const r = await discardDraft(skillsRoot, targetDraft.name, { actor: "user", comment });
+        if (!r.ok) return `驳回失败：${r.error}`;
+        return `🚫 **已驳回并归档草稿 \`${targetDraft.name}\`**\n- **驳回批示**：${comment}\n- 可在账本恢复。`;
       }
 
       // approve
-      const refined = await refineDraftWithComment(skillsRoot, targetDraft.name, comment, runPromptFork);
+      let refined = { ok: false };
+      if (!directApprove) {
+        refined = await refineDraftWithComment(skillsRoot, targetDraft.name, comment, runPromptFork);
+        if (!refined.ok) return `批示融合失败，草稿未入库：${refined.error}`;
+      }
       const r = await promoteDraft(skillsRoot, targetDraft.name, {
         actor: "user",
         comment,
@@ -696,8 +723,8 @@ export function apply(ctx, rawConfig = {}) {
       });
       if (!r.ok) return `采纳失败：${r.error}`;
       return (
-        `✅ **已按您的批示完成自进化并升入正式技能库：\`${targetDraft.name}\`**\n\n` +
-        `- **您的批示**：${comment}\n` +
+        `✅ **已采纳并升入正式技能库：\`${targetDraft.name}\`**\n\n` +
+        (directApprove ? "- **方式**：按当前草稿直接采纳\n" : `- **您的批示**：${comment}\n`) +
         (refined.ok ? `- **🤖 AI 批示融合分析**：${refined.aiAnalysis}\n` : "") +
         `- **账本记录 ID**：\`${r.entryId}\``
       );

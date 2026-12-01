@@ -31,20 +31,22 @@ jobs:
           node tools/verify-prompt-fidelity.mjs
           node scripts/sanitize-check.mjs
 
-      - name: Pack version-free release tarball (skill-evolution.tgz)
+      - name: Pack version-free release tarball (dsh-evolution.tgz)
         run: |
           npm pack
-          mv skill-evolution-*.tgz skill-evolution.tgz
+          mv veritaswiki-dsh-evolution-*.tgz dsh-evolution.tgz
 
-      - name: Upload skill-evolution.tgz to GitHub Release
+      - name: Upload dsh-evolution.tgz to GitHub Release
         if: startsWith(github.ref, 'refs/tags/v')
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           TAG="${GITHUB_REF#refs/tags/}"
           gh release view "$TAG" >/dev/null 2>&1 || gh release create "$TAG" --generate-notes
-          gh release upload "$TAG" skill-evolution.tgz --clobber
+          gh release upload "$TAG" dsh-evolution.tgz --clobber
 
-      # npm must trust veritaswiki/skill-evolution + release.yml as a Trusted Publisher.
+      # Manual setup required: the npm account/org must own the @veritaswiki
+      # scope and trust veritaswiki/dsh-evolution + release.yml as a Trusted
+      # Publisher for @veritaswiki/dsh-evolution.
       - name: Publish to npm with GitHub OIDC
         run: npm publish --access public --provenance

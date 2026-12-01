@@ -1,18 +1,45 @@
 # Changelog
 
-## [0.1.0] - 2026-11-11
-
-First public release.
-
-> Version note: earlier iterations used internal sequence numbers (the sections below). The public series restarts here at 0.1.0; internal numbers are not carried over.
-
-
-All notable changes to `skill-evolution` will be documented in this file.
+All notable changes to `dsh-evolution` will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
+
+## [0.2.0] - 2026-12-01
+
+### Renamed
+- Rename the plugin from `skill-evolution` to **DSH 进化 / `dsh-evolution`** across the package, plugin id, client loader id, locale, docs, tests, and release workflow.
+- npm publishes as `@veritaswiki/dsh-evolution` because the unscoped `dsh-evolution` name is owned by an unrelated project. The plugin identity, `/dsh-evolution` routes, and `DSH_EVOLUTION_*` environment variables are unchanged.
+- Read the legacy `~/.dsh/state/skill-evolution-settings.json` when the new settings file does not exist, so existing installs keep their configuration.
+
+### Added
+- **Tidy groups directly actionable**: drafts are grouped into same-name upgrades, same-domain siblings, and invalid drafts; groups expose one-click actions instead of a separate preview step.
+- **Anchor patches**: `POST /api/promote-anchor` and `promoteDraftAsPatch` apply a strict same-name draft to an agent-owned anchor skill, keeping the anchor's name and metadata. Similar names and user-authored anchors stay in review; replacing a user-owned skill requires an explicit second confirmation and is ledgered.
+- **Reject is undoable**: rejecting a draft moves it to `.archive/discarded-*`, records `entryId`, and exposes Undo in the toast and "Restore draft" in the ledger via `POST /api/restore-draft`. Tidy cleanup uses the same ledger-backed discard path, so invalid drafts remain restorable.
+- **Optional directives**: promoting a draft no longer requires a directive. The directive composer is an optional enhancement; high-risk actions (`mode: apply`, rollback, archive/cleanup) keep explicit confirmation with a cancel action.
+- **In-place onboarding**: when disabled, the overview explains what runs, the context budget, and where drafts go, then enables with one click.
+- **Mobile PWA**: standalone manifest, service worker (static shell only), installable icons, safe-area layout, light/dark themes, bottom navigation with counts, and reduced-motion support.
+- **Scoped `tidy`**: `POST /api/tidy` accepts `only: "auto" | "cleanup"` so the UI can promote upgrades and clean invalid drafts independently.
+- **`DSH_EVOLUTION_HOST` / `DSH_EVOLUTION_TOKEN` / `DSH_EVOLUTION_SKILLS_ROOT`** environment overrides.
+
+### Changed
+- Five-view workbench load is reduced: draft/skills/ledger tabs appear only when they have content; zero-value stat cards, duplicate actions, and always-visible advanced settings are gone.
+- One motion language across the desktop workbench and mobile PWA: 120/180/280/380ms with `ease` / `ease-spring`, a sliding tab indicator, reveal transitions, toast/toast-action motion, number transitions, and a global `prefers-reduced-motion` fallback.
+- Settings are grouped into run / review / phone access, with advanced parameters behind a disclosure.
+- Mobile and desktop share the same action vocabulary: 采纳 / 补充批示 / 驳回 / 回滚 / 恢复草稿.
+
+### Fixed
+- Tidy's "same name → upgrade existing skill" path now patches an agent-owned anchor instead of creating a new skill; similar names and user-authored anchors stay in review.
+- Tidy cleanup archives invalid drafts through the ledger-backed discard path, so they can be restored.
+- Batch promotion preflights the whole group and refuses to overwrite any user-authored target, avoiding partially applied batches.
+- Rejected drafts are no longer physically deleted; the ledger can restore them.
+- Ledger rollback refuses a `discard` entry and directs the user to restore instead of writing a draft into the formal library.
+- Single-member Tidy groups no longer swallow a draft that should be reviewed individually.
+
+### Tests
+- 95 tests, adding coverage for rename consistency, optional-directive promotion, anchor patches, user-owned target protection, symlink containment, batch preflight, reject/restore, scoped Tidy, public PWA assets with a token, path containment, and the mobile shell's no-mandatory-directive contract.
 
 ## [0.1.1] - 2026-11-29
 
@@ -23,6 +50,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 - Declare Node `>=20.11` and DSH `>=0.2.2-rc.1 <0.3.0` compatibility.
+
+## [0.1.0] - 2026-11-11
+
+First public release.
+
+> Version note: earlier iterations used internal sequence numbers (the sections below). The public series restarts here at 0.1.0; internal numbers are not carried over.
+
 
 ## [0.3.1] - 2026-11-10
 

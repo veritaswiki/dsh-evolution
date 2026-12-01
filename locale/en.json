@@ -1,8 +1,8 @@
 {
-  "name": "Skill evolution",
-  "description": "Closed-loop skill self-evolution: post-turn review, briefing & mandatory directive fusion, 4-gate validation, SHA-256 ledger rollback, and umbrella consolidation.",
+  "name": "DSH Evolution",
+  "description": "Closed-loop skill self-evolution for DSH: post-turn review, optional directive fusion, 4-gate validation, SHA-256 ledger rollback, grouped Tidy review, and a desktop/mobile PWA workbench.",
   "meta": {
-    "title": "Skill evolution",
-    "description": "Closed-loop skill self-evolution: post-turn review, briefing & mandatory directive fusion, 4-gate validation, SHA-256 ledger rollback, and umbrella consolidation."
+    "title": "DSH Evolution (dsh-evolution)",
+    "description": "Closed-loop skill self-evolution for DSH: post-turn review, optional directive fusion, 4-gate validation, SHA-256 ledger rollback, grouped Tidy review, and a desktop/mobile PWA workbench."
   }
 }

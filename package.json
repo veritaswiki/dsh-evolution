@@ -1,8 +1,8 @@
 {
-  "name": "skill-evolution",
-  "version": "0.1.1",
+  "name": "@veritaswiki/dsh-evolution",
+  "version": "0.2.0",
   "type": "module",
-  "description": "Closed-loop skill self-evolution plugin for DSH: post-turn review, Chinese briefing & mandatory directive fusion, 4-gate safety validation, SHA-256 content-addressed ledger with single-entry rollback, LLM umbrella consolidation, and a Web/Mobile/Remote review workbench.",
+  "description": "DSH 进化：closed-loop skill self-evolution for DSH — post-turn review, optional directive fusion, 4-gate safety validation, SHA-256 ledger rollback, grouped tidy review, and a desktop/mobile PWA workbench.",
   "license": "MIT",
   "author": {
     "name": "veritaswiki",
@@ -10,11 +10,11 @@
   },
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/veritaswiki/skill-evolution.git"
+    "url": "git+https://github.com/veritaswiki/dsh-evolution.git"
   },
-  "homepage": "https://github.com/veritaswiki/skill-evolution#readme",
+  "homepage": "https://github.com/veritaswiki/dsh-evolution#readme",
   "bugs": {
-    "url": "https://github.com/veritaswiki/skill-evolution/issues"
+    "url": "https://github.com/veritaswiki/dsh-evolution/issues"
   },
   "keywords": [
     "dsh",
@@ -26,6 +26,7 @@
     "hermes",
     "curator",
     "procedural-memory",
+    "pwa",
     "ui"
   ],
   "icon": "./icon.svg",

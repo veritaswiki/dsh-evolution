@@ -1,4 +1,4 @@
-# DSH 自进化（skill-evolution）
+# DSH 进化（dsh-evolution）
 #
 # 让 DSH 拥有 Hermes 的 closed learning loop：
 #   回合结束 → 采集快照 → fork 只读复盘 → 蒸馏成技能 → 闸门校验 → 落盘草稿 → 记账
@@ -6,10 +6,10 @@
 # 默认关闭：确认额外模型费用与会话摘录的隐私影响后，再将 enabled 改为 true。
 #
 # ⚠️ 默认 mode: draft —— 只写 ~/.dsh/skills/.staging/ 等人工审阅，
-#    绝不自动改写正式技能库。确认草稿质量后可用 /evolution approve <name> <批示> 提升。
+#    绝不自动改写正式技能库。草稿可直接采纳，也可附批示让 AI 先微调。
 - insert:
-    - id: skill-evolution
-      name: 'skill-evolution'
+    - id: dsh-evolution
+      name: '@veritaswiki/dsh-evolution'
       config:
         enabled: false
         # 独立手机 HTTP 服务；非回环监听地址必须配置非空 httpToken

@@ -6,6 +6,7 @@ import path from "node:path";
 
 import { extractJsonBlock } from "../lib/synthesizer.js";
 import { planTidy, applyTidy, nameSimilarity } from "../lib/tidy.js";
+import { restoreDiscardedDraft } from "../lib/applier.js";
 
 /** 建一个临时的 skills 根目录，含正式技能与 .staging 草稿。 */
 async function makeFixture() {
@@ -13,22 +14,26 @@ async function makeFixture() {
   const staging = path.join(root, ".staging");
   await fs.mkdir(staging, { recursive: true });
 
-  const writeSkill = async (base, name, description, body) => {
+  const writeSkill = async (base, name, description, body, metadata = null) => {
     const dir = path.join(base, name);
     await fs.mkdir(dir, { recursive: true });
+    const meta = metadata ? `metadata:\n  createdBy: ${metadata.createdBy}\n` : "";
     await fs.writeFile(
       path.join(dir, "SKILL.md"),
-      `---\nname: ${name}\ndescription: ${JSON.stringify(description)}\n---\n\n${body}\n`,
+      `---\nname: ${name}\ndescription: ${JSON.stringify(description)}\n${meta}---\n\n${body}\n`,
       "utf8",
     );
   };
 
-  // 正式技能
-  await writeSkill(root, "dsh-plugin-engine", "DSH plugin engineering umbrella", "x".repeat(400));
-  await writeSkill(root, "network-diagnosis", "network diagnosis umbrella", "x".repeat(400));
+  // 正式技能（agent 创建，可被同名补丁机械升级）
+  await writeSkill(root, "dsh-plugin-engine", "DSH plugin engineering umbrella", "x".repeat(400), { createdBy: "agent" });
+  await writeSkill(root, "network-diagnosis", "network diagnosis umbrella", "x".repeat(400), { createdBy: "agent" });
+  // 用户手写技能：即使同名也不允许 Tidy 自动覆盖
+  await writeSkill(root, "user-notes", "my own notes", "u".repeat(400));
 
   // 草稿：同名补丁、跨域新增（同域两份）、过短草稿、损坏目录
   await writeSkill(staging, "network-diagnosis", "network diagnosis umbrella", "y".repeat(600));
+  await writeSkill(staging, "user-notes", "my own notes, draft update", "y".repeat(600));
   await writeSkill(staging, "macos-app-install", "install macOS app and bind model", "z".repeat(600));
   await writeSkill(staging, "macos-app-config", "edit macOS third party app config", "z".repeat(600));
   await writeSkill(staging, "tiny-note", "too short", "short");
@@ -107,6 +112,14 @@ test("planTidy 把同名草稿判为自动升级，把同域多份判为待合�
   assert.ok(macosGroup, "macOS 主题应形成一个分组");
   assert.equal(macosGroup.suggestion, "merge", "同域两份应建议合并");
 
+  assert.ok(
+    !plan.autoPromote.some((c) => c.name === "user-notes"),
+    "用户手写技能的同名补丁不能机械覆盖",
+  );
+  const userGroup = plan.groups.find((g) => g.members.includes("user-notes"));
+  assert.ok(userGroup, "用户手写技能的补丁应留给人工审阅");
+  assert.equal(userGroup.suggestion, "promote", "单份待审稿作为独立新增呈现");
+
   await fs.rm(root, { recursive: true, force: true });
 });
 
@@ -148,13 +161,22 @@ test("applyTidy 归档损坏与过短草稿，且绝不物理删除", async () =
 
   const archive = path.join(root, ".archive");
   const archived = await fs.readdir(archive);
-  assert.ok(archived.some((n) => n.startsWith("broken-one")), "损坏草稿应移入 .archive");
-  assert.ok(archived.some((n) => n.startsWith("tiny-note")), "过短草稿应移入 .archive");
+  assert.ok(archived.some((n) => n.startsWith("discarded-broken-one-")), "损坏草稿应移入 .archive");
+  assert.ok(archived.some((n) => n.startsWith("discarded-tiny-note-")), "过短草稿应移入 .archive");
 
   // 原始目录已不存在于 staging，但归档区仍有实体（不是删除）
   const staging = await fs.readdir(path.join(root, ".staging"));
   assert.ok(!staging.includes("broken-one"));
   assert.ok(archived.length >= 2);
+
+  // 清理动作全部写入账本，并能按条目恢复回 .staging
+  const ledger = await fs.readFile(path.join(root, ".evolution_ledger.jsonl"), "utf8");
+  const entries = ledger.trim().split("\n").map((line) => JSON.parse(line));
+  const broken = entries.find((e) => e.action === "discard" && e.extra?.name === "broken-one");
+  assert.ok(broken, "清理损坏草稿应留下 discard 账本条目");
+  const restored = await restoreDiscardedDraft(root, broken.id);
+  assert.equal(restored.ok, true, JSON.stringify(restored));
+  await fs.access(path.join(root, ".staging", "broken-one", ".briefing.json"));
 
   await fs.rm(root, { recursive: true, force: true });
 });
