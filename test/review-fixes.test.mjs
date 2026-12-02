@@ -726,12 +726,18 @@ test('POST /api/tidy returns 207 with ok:true and partial:true on partial auto-p
 });
 
 test('desktop and mobile share unified Apple motion curves and reduced-motion safeguards', async () => {
-  const [client, mobile] = await Promise.all([read('client.js'), read('lib/mobile-page.js')]);
-  assert.match(client, /--evo-ease-apple:\s*cubic-bezier\(\.32,\s*\.72,\s*0,\s*1\)/);
-  assert.match(mobile, /--ease-apple:\s*cubic-bezier\(0\.32,\s*0\.72,\s*0,\s*1\)/);
+  const [client, { MOBILE_HTML }, { MOTION_TOKENS }] = await Promise.all([
+    read('client.js'),
+    import('../lib/mobile-page.js'),
+    import('../lib/ui-contract.js'),
+  ]);
+  assert.equal(MOTION_TOKENS.easeApple, 'cubic-bezier(0.32, 0.72, 0, 1)');
+  assert.match(client, /easeApple:\s*"cubic-bezier\(0\.32, 0\.72, 0, 1\)"/);
+  assert.match(client, /--evo-ease-apple:\s*\$\{UI_CONTRACT\.motion\.easeApple\}/);
+  assert.match(MOBILE_HTML, /--ease-apple:\s*cubic-bezier\(0\.32,\s*0\.72,\s*0,\s*1\)/);
   assert.match(client, /prefers-reduced-motion:\s*reduce/);
-  assert.match(mobile, /prefers-reduced-motion:\s*reduce/);
-  assert.match(mobile, /sheet-grabber/);
-  assert.match(mobile, /nav-indicator/);
+  assert.match(MOBILE_HTML, /prefers-reduced-motion:\s*reduce/);
+  assert.match(MOBILE_HTML, /sheet-grabber/);
+  assert.match(MOBILE_HTML, /nav-indicator/);
 });
 

@@ -69,18 +69,82 @@ window.__ModuleLoader__.load({
       return out;
     }
 
+    // @ui-contract-sync:start (canonical source: lib/ui-contract.js; verified by tools/verify-architecture.mjs)
+    const UI_CONTRACT = {
+      motion: {
+        easeOut: "cubic-bezier(0.22, 1, 0.36, 1)",
+        easeApple: "cubic-bezier(0.32, 0.72, 0, 1)",
+        easeSpring: "cubic-bezier(0.34, 1.24, 0.64, 1)",
+        easeIn: "cubic-bezier(0.4, 0, 1, 1)",
+        dInstant: "90ms",
+        dFast: "150ms",
+        dMid: "240ms",
+        dSlow: "320ms",
+      },
+      quickIdeas: [
+        { id: "backup", label: "改前先备份", text: "补充要求：修改任何文件或配置前必须先创建备份" },
+        { id: "readonly", label: "先只读诊断", text: "补充要求：必须先通过只读命令确认根因证据再修改" },
+        { id: "concise", label: "精简步骤", text: "精简描述，只保留最核心的可执行命令与判断条件" },
+      ],
+      actionLabels: {
+        create: "新建",
+        promote: "入库",
+        patch: "补丁",
+        rollback: "回滚",
+        discard: "驳回",
+        restore_draft: "恢复草稿",
+        draft_create: "新建草稿",
+        draft_patch: "更新草稿",
+        draft_refine: "草稿修订",
+        draft_update: "更新草稿",
+        draft_add_reference: "新增引用",
+        curator_create: "维护新建",
+        curator_patch: "维护补丁",
+        curator_write_file: "维护写入",
+        curator_archive: "维护归档",
+        adopt: "纳管",
+        pin: "固定",
+        disown: "脱离",
+        consolidate: "建伞合并",
+        tidy: "整理",
+      },
+      reviewStatusLabels: {
+        saved: "已保存新草稿",
+        applied: "已直接写入正式技能库",
+        nothing: "本回合没有值得复盘的新技能",
+        skipped: "本回合没有值得复盘的信号",
+        throttled: "本回合被节流跳过",
+        running: "正在复盘中",
+        error: "上次复盘未成功，可稍后重试",
+        rejected: "模型输出未通过安全校验",
+        apply_failed: "写入技能文件时出错",
+      },
+      errorFallback: "操作未能完成，请稍后重试",
+      errorRules: [
+        { pattern: "Failed to fetch|NetworkError|Load failed", message: "暂时连不上服务，请检查网络或 DSH 是否正在运行" },
+        { pattern: "Unauthorized|HTTP 401", message: "访问令牌未通过验证，请重新打开带令牌的链接" },
+        { pattern: "Forbidden|HTTP 403", message: "当前连接没有操作权限" },
+        { pattern: "user-owned", message: "同名技能是你手写或外部导入的，已拦截自动覆盖；如需替换请单条确认" },
+        { pattern: "already back in \\.staging", message: "这份草稿已经回到待审列表了" },
+        { pattern: "archived draft is missing", message: "归档文件已不存在，无法重复恢复" },
+        { pattern: "symbolic link|symlink", message: "目标路径包含符号链接，出于安全限制已拒绝写入" },
+        { pattern: "batch preflight refused", message: "批量采纳已自动中止：组内存在受保护的同名技能，已保持 0 改动" },
+        { pattern: "request body too large", message: "提交内容过大，请精简后再试" },
+      ],
+    };
+    // @ui-contract-sync:end
+
+    const COMPILED_ERROR_RULES = UI_CONTRACT.errorRules.map((r) => ({
+      re: new RegExp(r.pattern, 'i'),
+      message: r.message,
+    }));
+
     function friendlyError(raw) {
       const msg = String(raw?.message || raw || '').trim();
-      if (!msg) return '操作未能完成，请稍后重试';
-      if (/Failed to fetch|NetworkError|Load failed/i.test(msg)) return '暂时连不上服务，请检查 DSH 是否正在运行';
-      if (/Unauthorized|HTTP 401/i.test(msg)) return '访问令牌未通过验证，请重新打开带令牌的链接';
-      if (/Forbidden|HTTP 403/i.test(msg)) return '当前连接没有操作权限';
-      if (/user-owned/i.test(msg)) return '同名技能是你手写或外部导入的，已拦截自动覆盖；如需替换请单条确认';
-      if (/already back in \.staging/i.test(msg)) return '这份草稿已经回到待审列表了';
-      if (/archived draft is missing/i.test(msg)) return '归档文件已不存在，无法重复恢复';
-      if (/symbolic link|symlink/i.test(msg)) return '目标路径包含符号链接，出于安全限制已拒绝写入';
-      if (/batch preflight refused/i.test(msg)) return '批量采纳已自动中止：组内存在受保护的同名技能，已保持 0 改动';
-      if (/request body too large/i.test(msg)) return '提交内容过大，请精简后再试';
+      if (!msg) return UI_CONTRACT.errorFallback;
+      for (const rule of COMPILED_ERROR_RULES) {
+        if (rule.re.test(msg)) return rule.message;
+      }
       return msg;
     }
 
@@ -792,11 +856,7 @@ window.__ModuleLoader__.load({
     }
 
     // ---------- 5. 待审草稿 ----------
-    const QUICK_IDEAS = [
-      { id: 'backup', label: '改前先备份', text: '补充要求：修改任何文件或配置前必须先创建备份' },
-      { id: 'readonly', label: '先只读诊断', text: '补充要求：必须先通过只读命令确认根因证据再修改' },
-      { id: 'concise', label: '精简步骤', text: '精简描述，只保留最核心的可执行命令与判断条件' },
-    ];
+    const QUICK_IDEAS = UI_CONTRACT.quickIdeas;
 
     function isUserOwnedCollision(draft, autoAnchor) {
       if (autoAnchor) return false;
@@ -1507,29 +1567,7 @@ window.__ModuleLoader__.load({
       const hasArchive = action === 'discard' && Boolean(entry.extra?.archivedPath);
       const canRestore = hasArchive && entry.restorable !== false;
       const alreadyRestored = hasArchive && Boolean(entry.alreadyRestored);
-      const actionLabel =
-        {
-          create: '新建',
-          promote: '入库',
-          patch: '补丁',
-          rollback: '回滚',
-          discard: '驳回',
-          restore_draft: '恢复草稿',
-          draft_create: '新建草稿',
-          draft_patch: '更新草稿',
-          draft_refine: '草稿修订',
-          draft_update: '更新草稿',
-          draft_add_reference: '新增引用',
-          curator_create: '维护新建',
-          curator_patch: '维护补丁',
-          curator_write_file: '维护写入',
-          curator_archive: '维护归档',
-          adopt: '纳管',
-          pin: '固定',
-          disown: '脱离',
-          consolidate: '建伞合并',
-          tidy: '整理',
-        }[action] || action.toUpperCase();
+      const actionLabel = UI_CONTRACT.actionLabels[action] || action.toUpperCase();
       const displayName = entry.extra?.name || entry.target;
       const hasFiles = (entry.before?.files?.length || 0) + (entry.after?.files?.length || 0) > 0;
       return h(
@@ -1629,6 +1667,7 @@ window.__ModuleLoader__.load({
       const [copiedUrl, setCopiedUrl] = useState(false);
       const dirtyRef = useRef(false);
       dirtyRef.current = Boolean(dirty);
+      const editSeqRef = useRef(0);
 
       // 绝不因 8 秒后台轮询覆盖用户正在编辑但尚未保存的设置
       useEffect(() => {
@@ -1647,6 +1686,7 @@ window.__ModuleLoader__.load({
       }, [pendingApply]);
 
       const set = (k, v) => {
+        editSeqRef.current += 1;
         setDraft((prev) => ({ ...(prev && typeof prev === 'object' ? prev : safeConfig), [k]: v }));
         setDirty(true);
       };
@@ -1670,6 +1710,7 @@ window.__ModuleLoader__.load({
       const isBusy = busyKey === 'save-config';
       const save = async () => {
         if (needsTokenError) return;
+        const saveSeq = editSeqRef.current;
         const next = { ...draft, httpHost: hostVal || '127.0.0.1' };
         if (trimmedToken) next.httpToken = trimmedToken;
         // 自动修正归档天数不小于陈旧天数
@@ -1678,16 +1719,23 @@ window.__ModuleLoader__.load({
         }
         const result = await onSave(next);
         if (result !== null) {
-          // 立刻以服务端返回的最新配置同步 draft（包含 httpTokenSet: true 与修正后的数值），避免刚保存就闪红错
-          dirtyRef.current = false;
-          setDirty(false);
-          setDraft(result?.config && typeof result.config === 'object' ? result.config : { ...next, httpTokenSet: Boolean(next.httpTokenSet || trimmedToken) });
-          setTokenDraft('');
-          setShowToken(false);
+          const syncedTokenSet = Boolean(result?.config?.httpTokenSet ?? (next.httpTokenSet || trimmedToken));
+          if (editSeqRef.current === saveSeq) {
+            // 立刻以服务端返回的最新配置同步 draft（包含 httpTokenSet: true 与修正后的数值），避免刚保存就闪红错
+            dirtyRef.current = false;
+            setDirty(false);
+            setDraft(result?.config && typeof result.config === 'object' ? result.config : { ...next, httpTokenSet: syncedTokenSet });
+            setTokenDraft('');
+            setShowToken(false);
+          } else {
+            // 用户在保存刷新期间已经继续编辑：绝不覆盖用户输入，只同步服务端 token 状态
+            setDraft((prev) => ({ ...(prev && typeof prev === 'object' ? prev : next), httpTokenSet: syncedTokenSet }));
+          }
         }
       };
 
       const revert = () => {
+        editSeqRef.current += 1;
         dirtyRef.current = false;
         setDraft(safeConfig);
         setDirty(false);
@@ -1697,6 +1745,7 @@ window.__ModuleLoader__.load({
       };
 
       const handleGenerateToken = () => {
+        editSeqRef.current += 1;
         const nextToken = generateAccessToken();
         setTokenDraft(nextToken);
         setShowToken(true);
@@ -1980,7 +2029,7 @@ window.__ModuleLoader__.load({
                     placeholder: draft.httpTokenSet ? '已设置（留空不修改）' : '输入或自动生成令牌',
                     value: tokenDraft,
                     autoComplete: 'new-' + PASSWORD_INPUT_TYPE,
-                    onChange: (e) => { setTokenDraft(e.target.value); setDirty(true); },
+                    onChange: (e) => { editSeqRef.current += 1; setTokenDraft(e.target.value); setDirty(true); },
                   }),
                   tokenDraft
                     ? h(IconButton, {
@@ -2158,9 +2207,9 @@ window.__ModuleLoader__.load({
             if (leaveSpec && leaveSpec.names?.length) {
               await animateLeaveThen(leaveSpec.names, leaveSpec.kind);
             }
+            await reload({ force: true });
             const message = typeof okMsg === 'function' ? okMsg(res) : okMsg;
             if (message) pushToast({ message, tone: 'ok', action: undo ? undo(res) : null });
-            await reload({ force: true });
             return res;
           } catch (e) {
             pushToast({ message: friendlyError(e), tone: 'err' });
@@ -2556,17 +2605,7 @@ window.__ModuleLoader__.load({
       const heartbeatSub = lastReview?.lastSaved?.target
         ? `最近产出「${lastReview.lastSaved.target}」`
         : lastReview?.status
-          ? {
-              saved: '已保存新草稿',
-              applied: '已直接写入正式技能库',
-              nothing: '本回合没有值得复盘的新技能',
-              skipped: '本回合没有值得复盘的信号',
-              throttled: '本回合被节流跳过',
-              running: '正在复盘中',
-              error: '上次复盘未成功，可稍后重试',
-              rejected: '模型输出未通过安全校验',
-              apply_failed: '写入技能文件时出错',
-            }[lastReview.status] || lastReview.status
+          ? UI_CONTRACT.reviewStatusLabels[lastReview.status] || lastReview.status
           : '';
 
       const availableStates = [
@@ -3337,15 +3376,15 @@ window.__ModuleLoader__.load({
   --evo-r-sm: var(--dsw-radius-sm, 7px);
   --evo-r-md: var(--dsw-radius-md, 10px);
   --evo-r-lg: 14px;
-  /* 统一动效语言：克制、顺滑、可打断，与手机 PWA 逐字同源 */
-  --evo-ease-out: cubic-bezier(.22, 1, .36, 1);
-  --evo-ease-apple: cubic-bezier(.32, .72, 0, 1);
-  --evo-ease-spring: cubic-bezier(.34, 1.24, .64, 1);
-  --evo-ease-in: cubic-bezier(.4, 0, 1, 1);
-  --evo-d-instant: 90ms;
-  --evo-d-fast: 150ms;
-  --evo-d-mid: 240ms;
-  --evo-d-slow: 320ms;
+  /* 统一动效语言：克制、顺滑、可打断，与手机 PWA 共用 lib/ui-contract.js */
+  --evo-ease-out: ${UI_CONTRACT.motion.easeOut};
+  --evo-ease-apple: ${UI_CONTRACT.motion.easeApple};
+  --evo-ease-spring: ${UI_CONTRACT.motion.easeSpring};
+  --evo-ease-in: ${UI_CONTRACT.motion.easeIn};
+  --evo-d-instant: ${UI_CONTRACT.motion.dInstant};
+  --evo-d-fast: ${UI_CONTRACT.motion.dFast};
+  --evo-d-mid: ${UI_CONTRACT.motion.dMid};
+  --evo-d-slow: ${UI_CONTRACT.motion.dSlow};
   --evo-line: var(--dsw-alias-border-l2, rgba(20, 20, 24, .1));
   --evo-line-strong: var(--dsw-alias-border-l3, rgba(20, 20, 24, .18));
   --evo-text: var(--dsw-alias-label-primary, #141418);

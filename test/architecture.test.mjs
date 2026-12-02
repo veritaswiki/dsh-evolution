@@ -339,5 +339,32 @@ test("commands adapter registers /evolution and evolution_review_center with can
   assert.equal(toolDisposed, true);
 });
 
+test("ui-contract is injected into MOBILE_HTML and matches client.js UI_CONTRACT identically", async () => {
+  const ui = await import("../lib/ui-contract.js");
+  const { MOBILE_HTML } = await import("../lib/mobile-page.js");
+  const clientSrc = await fs.readFile(new URL("../client.js", import.meta.url), "utf8");
+
+  assert.equal(ui.formatFriendlyError(""), ui.FRIENDLY_ERROR_FALLBACK);
+  assert.match(ui.formatFriendlyError(new Error("HTTP 403 Forbidden")), /权限/);
+  assert.match(ui.formatFriendlyError("symbolic link rejected"), /符号链接/);
+
+  // Verify MOBILE_HTML contains the serialized contract verbatim
+  assert.ok(MOBILE_HTML.includes(ui.serializeUiContractForScript()), "MOBILE_HTML embeds UI_CONTRACT");
+
+  // Verify client.js synced UI_CONTRACT block matches lib/ui-contract.js field-for-field
+  const m = /\/\/ @ui-contract-sync:start[^\n]*\n\s*const UI_CONTRACT = (\{[\s\S]*?\});\s*\n\s*\/\/ @ui-contract-sync:end/.exec(clientSrc);
+  assert.ok(m, "client.js contains @ui-contract-sync block");
+  const clientContract = new Function(`return (${m[1]});`)();
+  assert.deepEqual(clientContract, {
+    motion: ui.MOTION_TOKENS,
+    quickIdeas: ui.QUICK_IDEAS,
+    actionLabels: ui.LEDGER_ACTION_LABELS,
+    reviewStatusLabels: ui.REVIEW_STATUS_LABELS,
+    errorFallback: ui.FRIENDLY_ERROR_FALLBACK,
+    errorRules: ui.FRIENDLY_ERROR_RULES,
+  });
+});
+
+
 
 
