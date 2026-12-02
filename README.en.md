@@ -14,7 +14,7 @@
 [![Hermes parity](https://img.shields.io/badge/Hermes%20parity-41%2F41-8b7cf6.svg)](#capability-parity-and-audits)
 [![Arch gate](https://img.shields.io/badge/arch%20gate-12%2F12-6366f1.svg)](#development-and-verification)
 
-[简体中文](./README.md) · [**English**](./README.en.md) · [Changelog](./CHANGELOG.md) · [Security](./SECURITY.md)
+🌐 [简体中文](./README.md) · [**English**](./README.en.md) · [Changelog](./CHANGELOG.md) · [Security](./SECURITY.md)
 
 </div>
 
@@ -114,7 +114,7 @@ This section separates the dimensions that "language support" can mean, so docum
 ## How it works
 
 ```mermaid
-flowchart LR
+flowchart TB
   A["turn/end · session/flush"] --> B["Collector<br/>strip injected blocks · throttle"]
   B --> C["Reflector<br/>read-only fork or OpenAI-compatible"]
   C --> D["Synthesizer<br/>JSON → SKILL.md"]

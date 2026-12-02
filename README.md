@@ -14,7 +14,7 @@
 [![Hermes parity](https://img.shields.io/badge/Hermes%20parity-41%2F41-8b7cf6.svg)](#能力对齐与审计)
 [![Arch gate](https://img.shields.io/badge/arch%20gate-12%2F12-6366f1.svg)](#开发与验证)
 
-[**简体中文**](./README.md) · [English](./README.en.md) · [更新日志](./CHANGELOG.md) · [安全策略](./SECURITY.md)
+🌐 [**简体中文**](./README.md) · [English](./README.en.md) · [更新日志](./CHANGELOG.md) · [安全策略](./SECURITY.md)
 
 </div>
 
@@ -114,7 +114,7 @@ DSH 进化把这段空白做成一条闭环：
 ## 工作原理
 
 ```mermaid
-flowchart LR
+flowchart TB
   A["turn/end · session/flush"] --> B["Collector<br/>strip injected blocks · throttle"]
   B --> C["Reflector<br/>read-only fork or OpenAI-compatible"]
   C --> D["Synthesizer<br/>JSON → SKILL.md"]
