@@ -365,6 +365,247 @@ test("ui-contract is injected into MOBILE_HTML and matches client.js UI_CONTRACT
   });
 });
 
+// ---- 对抗审查 P0 / P1 安全与行为回归 ----
+
+test("P0-1: pathInsideNoSymlink fails closed on non-existent root traversal and applySynthesis blocks escaping file.path", async (t) => {
+  const root = await mkTmp(t, "dsh-p01-");
+  const missingStaging = path.join(root, ".staging");
+
+  // Non-existent root MUST still enforce lexical containment and allowRoot
+  assert.equal(await pathInsideNoSymlink(missingStaging, "/etc/passwd"), false);
+  assert.equal(await pathInsideNoSymlink(missingStaging, path.join(root, "escape.md")), false);
+  assert.equal(await pathInsideNoSymlink(missingStaging, missingStaging, { allowRoot: false }), false);
+  assert.equal(await pathInsideNoSymlink(missingStaging, path.join(missingStaging, "ok", "SKILL.md")), true);
+
+  // applySynthesis on fresh skillsRoot (without .staging) refuses path traversal in synthesized.files
+  const outsideFile = path.join(root, "pwned.md");
+  const res = await applySynthesis(root, {
+    ok: true,
+    action: "create",
+    meta: { target: "safe-skill" },
+    files: [{ path: "../pwned.md", content: "evil" }],
+  });
+  assert.equal(res.ok, false);
+  await assert.rejects(fs.access(outsideFile));
+});
+
+test("P0-2: readSkillDetail and listDrafts refuse symlinked .briefing.json, resource dirs, and .staging", async (t) => {
+  const { readSkillDetail } = await import("../lib/status.js");
+  const { listDrafts } = await import("../lib/applier.js");
+
+  const root = await mkTmp(t, "dsh-p02-");
+  const outside = await mkTmp(t, "dsh-p02-out-");
+  await fs.writeFile(path.join(outside, "secret.json"), JSON.stringify({ httpToken: "leaked-secret" }));
+  await fs.mkdir(path.join(outside, "ext-refs"), { recursive: true });
+  await fs.writeFile(path.join(outside, "ext-refs", "private.txt"), "secret");
+
+  const skillDir = path.join(root, "good-skill");
+  await fs.mkdir(skillDir, { recursive: true });
+  await fs.writeFile(path.join(skillDir, "SKILL.md"), "---\nname: good-skill\ndescription: ok\n---\n\nbody\n");
+  await fs.symlink(path.join(outside, "secret.json"), path.join(skillDir, ".briefing.json"));
+  await fs.symlink(path.join(outside, "ext-refs"), path.join(skillDir, "references"));
+
+  const detail = await readSkillDetail(root, "good-skill");
+  assert.ok(detail);
+  assert.equal(detail.briefing.httpToken, undefined, "symlinked .briefing.json must not leak secrets");
+  assert.deepEqual(detail.resources, [], "symlinked resource directory must not be enumerated");
+
+  // Symlinked .staging must not be listed or read
+  await fs.mkdir(path.join(outside, "ext-draft"), { recursive: true });
+  await fs.writeFile(path.join(outside, "ext-draft", "SKILL.md"), "---\nname: ext-draft\ndescription: x\n---\n\nsecret\n");
+  await fs.symlink(outside, path.join(root, ".staging"));
+  assert.deepEqual(await listDrafts(root), []);
+  assert.equal(await readSkillDetail(root, "ext-draft", path.join(root, ".staging")), null);
+});
+
+test("P0-3: rollbackEntry refuses internal directory targets and traversal/non-hex blob sha", async (t) => {
+  const root = await mkTmp(t, "dsh-p03-");
+  await fs.mkdir(path.join(root, ".archive", "keep-me"), { recursive: true });
+  await fs.writeFile(path.join(root, ".archive", "keep-me", "SKILL.md"), "important");
+
+  const evilEntries = [
+    {
+      id: "wipe-archive",
+      ts: new Date().toISOString(),
+      action: "patch",
+      target: ".archive",
+      actor: "agent",
+      before: { files: [] },
+    },
+    {
+      id: "sha-traversal",
+      ts: new Date().toISOString(),
+      action: "patch",
+      target: "victim-skill",
+      actor: "agent",
+      before: { files: [{ relPath: "SKILL.md", sha: "../../../../etc/passwd" }] },
+    },
+  ];
+  await fs.writeFile(
+    path.join(root, ".evolution_ledger.jsonl"),
+    evilEntries.map((e) => JSON.stringify(e)).join("\n") + "\n",
+  );
+
+  const r1 = await rollbackEntry(root, "wipe-archive");
+  assert.equal(r1.ok, false);
+  await fs.access(path.join(root, ".archive", "keep-me", "SKILL.md"));
+
+  const r2 = await rollbackEntry(root, "sha-traversal");
+  assert.equal(r2.ok, false);
+  assert.match(r2.error, /unsafe snapshot entry/);
+});
+
+test("P1-1: evolution_review_center interactive_review always requires user confirmation even when comment is passed", async (t) => {
+  const { registerEvolutionCommands } = await import("../lib/commands.js");
+  const { CONFIG_DEFAULTS } = await import("../lib/config.js");
+
+  const root = await mkTmp(t, "dsh-p11-");
+  const draftDir = path.join(root, ".staging", "pending-skill");
+  await fs.mkdir(draftDir, { recursive: true });
+  await fs.writeFile(
+    path.join(draftDir, "SKILL.md"),
+    "---\nname: pending-skill\ndescription: pending\nmetadata:\n  createdBy: agent\n---\n\n1. Step\n",
+  );
+
+  let registeredTool = null;
+  let forkCalled = false;
+  registerEvolutionCommands(
+    {
+      commands: { register: () => () => {} },
+      tools: { register: (def) => { registeredTool = def; return () => {}; } },
+    },
+    {
+      config: { ...CONFIG_DEFAULTS },
+      skillsRoot: root,
+      triggerReview: async () => ({ ok: true }),
+      triggerConsolidation: async () => ({ ok: true }),
+      runFork: async () => { forkCalled = true; return "{}"; },
+    },
+  );
+
+  const out = await registeredTool.execute({ action: "interactive_review", target: "pending-skill", comment: "looks good" }, {});
+  assert.equal(forkCalled, false, "must not auto-refine or auto-promote on interactive_review");
+  assert.match(out, /请直接回复您的批示/);
+  await assert.rejects(fs.access(path.join(root, "pending-skill", "SKILL.md")), "draft must remain unpromoted");
+});
+
+test("P1-2: config validation enforces numeric ranges, strict booleans, reviewModel whitelist, and 0o600 permissions", async (t) => {
+  const cfg = await import("../lib/config.js");
+  const base = { ...cfg.CONFIG_DEFAULTS };
+
+  for (const bad of [
+    { httpPort: -1 },
+    { httpPort: 70000 },
+    { httpPort: 18890.5 },
+    { httpPort: "" },
+    { httpPort: null },
+    { httpPort: true },
+    { minTurnsBetween: 0 },
+    { maxChars: 10 },
+    { reviewTimeoutSeconds: 1 },
+    { staleAfterDays: 20, archiveAfterDays: 10 },
+    { enabled: "false" },
+    { consolidate: "true" },
+    { reviewModel: ["not-object"] },
+    { reviewModel: { model: 123 } },
+  ]) {
+    const r = cfg.validateConfigPatch(bad, base);
+    assert.equal(r.ok, false, `must reject ${JSON.stringify(bad)}`);
+  }
+
+  assert.equal(cfg.resolveHttpPort({ httpPort: -1 }, {}), cfg.CONFIG_DEFAULTS.httpPort);
+
+  const dshHome = await mkTmp(t, "dsh-p12-");
+  const saved = { ...cfg.CONFIG_DEFAULTS };
+  const res = cfg.savePersistedConfig(saved, { httpToken: "secret-tok" }, { env: { DSH_HOME: dshHome } });
+  assert.equal(res.ok, true);
+  const st = await fs.stat(res.file);
+  assert.equal(st.mode & 0o777, 0o600, "settings file containing httpToken must be mode 0600");
+});
+
+test("P1-3 & P1-7: isSafeSkillName rejects dot/prototype names; archiveSkill distinguishes missing skills and avoids same-second collisions", async (t) => {
+  const { adoptSkill } = await import("../lib/usage.js");
+  const { discardDraft } = await import("../lib/applier.js");
+
+  for (const bad of [".staging", ".archive", ".evolution_backups", "__proto__", "constructor", "prototype"]) {
+    assert.equal(isSafeSkillName(bad), false, `reject ${bad}`);
+  }
+
+  const root = await mkTmp(t, "dsh-p13-");
+  assert.equal((await adoptSkill(root, "__proto__")).ok, false);
+  assert.equal((await archiveSkill(root, ".staging")).moved, false);
+
+  const missing = await archiveSkill(root, "nonexistent-skill");
+  assert.equal(missing.moved, false);
+  assert.match(missing.error, /does not exist/);
+  assert.doesNotMatch(missing.error, /symbolic link/);
+
+  // Same-second repeated discard collision test
+  const d1 = path.join(root, ".staging", "repeat-draft");
+  await fs.mkdir(d1, { recursive: true });
+  await fs.writeFile(path.join(d1, "SKILL.md"), "---\nname: repeat-draft\ndescription: d\n---\n\nv1\n");
+  const r1 = await discardDraft(root, "repeat-draft");
+  assert.equal(r1.ok, true);
+
+  await fs.mkdir(d1, { recursive: true });
+  await fs.writeFile(path.join(d1, "SKILL.md"), "---\nname: repeat-draft\ndescription: d\n---\n\nv2\n");
+  const r2 = await discardDraft(root, "repeat-draft");
+  assert.equal(r2.ok, true);
+  assert.notEqual(r1.archivedPath, r2.archivedPath);
+});
+
+test("P1-4, P1-5 & P1-6: consolidation guards protected targets, standalone planTidy blocks symlinks, and promoteDraftWithDirective preflights before LLM", async (t) => {
+  const { validateCuratorOps } = await import("../lib/consolidation.js");
+  const { planTidy } = await import("../lib/tidy.js");
+  const { promoteDraftWithDirective, refineDraftWithComment } = await import("../lib/applier.js");
+
+  // P1-4: protected / existing targets rejected on create & write_file
+  const v1 = validateCuratorOps(
+    [{ op: "create", target: "agent-experience", frontmatter: { name: "agent-experience", description: "d" }, body: "# x" }],
+    { existingNames: new Set() },
+  );
+  assert.equal(v1.ok, false);
+  const v2 = validateCuratorOps(
+    [{ op: "write_file", target: "agent-experience", filePath: "references/a.md", body: "x" }],
+    { existingNames: new Set(["agent-experience"]) },
+  );
+  assert.equal(v2.ok, false);
+
+  // P1-5: standalone planTidy rejects symlinked draft SKILL.md identically to preloaded snapshot
+  const root = await mkTmp(t, "dsh-p15-");
+  const outside = await mkTmp(t, "dsh-p15-out-");
+  await fs.writeFile(path.join(outside, "SKILL.md"), `---\nname: ext\ndescription: d\n---\n\n${"x".repeat(300)}\n`);
+  await fs.mkdir(path.join(root, ".staging", "sym-draft"), { recursive: true });
+  await fs.symlink(path.join(outside, "SKILL.md"), path.join(root, ".staging", "sym-draft", "SKILL.md"));
+  const plan = await planTidy(root);
+  assert.ok(plan.corrupt.some((c) => c.name === "sym-draft"), "standalone planTidy must not follow symlinked SKILL.md");
+
+  // P1-6: promoteDraftWithDirective preflights user-owned target before invoking LLM
+  const root2 = await mkTmp(t, "dsh-p16-");
+  await fs.mkdir(path.join(root2, "user-owned-skill"), { recursive: true });
+  await fs.writeFile(path.join(root2, "user-owned-skill", "SKILL.md"), "---\nname: user-owned-skill\ndescription: d\n---\n\nhandwritten\n");
+  await fs.mkdir(path.join(root2, ".staging", "user-owned-skill"), { recursive: true });
+  await fs.writeFile(path.join(root2, ".staging", "user-owned-skill", "SKILL.md"), "---\nname: user-owned-skill\ndescription: d\n---\n\ndraft\n");
+
+  let llmInvoked = false;
+  const blocked = await promoteDraftWithDirective(root2, "user-owned-skill", {
+    comment: "polish",
+    evolveWithComment: true,
+    runFork: async () => { llmInvoked = true; return "{}"; },
+  });
+  assert.equal(blocked.ok, false);
+  assert.match(blocked.error, /user-owned/);
+  assert.equal(llmInvoked, false, "must fail preflight before wasting LLM call");
+
+  // refineDraftWithComment catches thrown errors from runFork cleanly
+  const errRef = await refineDraftWithComment(root2, "user-owned-skill", "polish", async () => {
+    throw new Error("fork boom");
+  });
+  assert.equal(errRef.ok, false);
+  assert.match(errRef.error, /fork boom/);
+});
+
+
 
 
 

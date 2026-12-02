@@ -2099,7 +2099,7 @@ window.__ModuleLoader__.load({
               ? h(
                   React.Fragment,
                   null,
-                  h(Button, { variant: 'ghost', size: 'sm', onClick: revert }, '撤销更改'),
+                  h(Button, { variant: 'ghost', size: 'sm', disabled: isBusy, onClick: revert }, '撤销更改'),
                   h(
                     Button,
                     { variant: 'primary', size: 'sm', icon: 'check', loading: isBusy, disabled: needsTokenError, onClick: save },

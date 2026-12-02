@@ -24,14 +24,14 @@ import {
   resolveSkillsRoot,
   savePersistedConfig,
 } from "./lib/config.js";
-import { THROTTLE_FILENAME } from "./lib/fs-guard.js";
+import { runConsolidation } from "./lib/consolidation.js";
+import { THROTTLE_FILENAME, isSafeSkillName } from "./lib/fs-guard.js";
 import { registerEvolutionHttp } from "./lib/http-api.js";
 import { gcBlobs, maybeRotateLedger } from "./lib/ledger.js";
 import { activeReviewChildIds } from "./lib/reflector.js";
 import {
   createPromptForkRunner,
   handleTurnEnd,
-  triggerConsolidationPass,
   triggerManualReview,
 } from "./lib/review-runner.js";
 import { applyAutomaticTransitions, bumpUsage } from "./lib/usage.js";
@@ -104,7 +104,7 @@ export function apply(ctx, rawConfig = {}) {
   const triggerReview = (targetAgent = null) =>
     triggerManualReview(ctx, { targetAgent, buffers, config, skillsRoot, throttle, inflight });
   const triggerConsolidation = ({ dryRun = true } = {}) =>
-    triggerConsolidationPass(skillsRoot, { dryRun, runFork: runPromptFork });
+    runConsolidation(skillsRoot, { dryRun, runFork: runPromptFork });
 
   ctx.logger?.info?.(`[dsh-evolution] loaded · enabled=${config.enabled} · skillsRoot=${skillsRoot} · mode=${config.mode}`);
 
@@ -170,9 +170,11 @@ export function apply(ctx, rawConfig = {}) {
               argObj = null;
             }
           }
-          const loadedName = argObj?.name ?? argObj?.skill;
-          if (loadedName && typeof loadedName === "string") {
-            void bumpUsage(skillsRoot, loadedName.trim());
+          const loadedName = typeof (argObj?.name ?? argObj?.skill) === "string"
+            ? (argObj.name ?? argObj.skill).trim()
+            : "";
+          if (isSafeSkillName(loadedName)) {
+            void bumpUsage(skillsRoot, loadedName);
           }
         }
       }
