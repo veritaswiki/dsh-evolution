@@ -639,19 +639,19 @@ export function apply(ctx, rawConfig = {}) {
                   `请选择预设批示，或在下方输入框直接填写您的自定义批示想法：`,
                 options: [
                   {
-                    label: "同意：转全中文规范后入库 (Recommended)",
-                    description: "让 AI 将技能正文整理为清晰易读的中文规范，融合后升入正式技能库",
-                  },
-                  {
-                    label: "同意：按当前提炼规则直接入库",
+                    label: "采纳：按当前草稿直接入库 (Recommended)",
                     description: "认可当前提炼的步骤与防坑规则，直接升入正式技能库",
                   },
                   {
-                    label: "仅修订草稿：先加上备份与安全检查要求",
+                    label: "采纳并润色：转为全中文规范后入库",
+                    description: "让 AI 将技能正文整理为清晰易读的中文规范，融合后升入正式技能库",
+                  },
+                  {
+                    label: "仅修订草稿：先加上备份与只读排查要求",
                     description: "让 AI 先按批示改写草稿并汇报分析，暂不入库",
                   },
                   {
-                    label: "不同意驳回：属于一次性偶发问题",
+                    label: "驳回并归档：属于一次性偶发问题",
                     description: "移入归档区并将驳回原因记入账本，可在账本恢复",
                   },
                 ],
@@ -664,18 +664,18 @@ export function apply(ctx, rawConfig = {}) {
           if (customText) {
             comment = customText;
             directApprove = false;
-          } else if (selectedText.startsWith("同意：按当前")) {
+          } else if (selectedText.startsWith("采纳：") || selectedText.startsWith("同意：按当前")) {
             comment = "";
             directApprove = true;
             chosenAction = "approve";
-          } else if (selectedText.startsWith("同意：转全中文")) {
-            comment = "同意采纳：请将技能正文整理为清晰易读的中文规范后入库";
+          } else if (selectedText.startsWith("采纳并润色") || selectedText.startsWith("同意：转全中文")) {
+            comment = "采纳并润色：请将技能正文整理为清晰易读的中文规范后入库";
             chosenAction = "approve";
           } else if (selectedText.startsWith("仅修订")) {
-            comment = "仅修订草稿：先加上备份与安全检查要求";
+            comment = "仅修订草稿：先加上备份与只读排查要求";
             chosenAction = "refine";
           } else if (selectedText.startsWith("不同意") || selectedText.startsWith("驳回")) {
-            comment = "不同意驳回：属于一次性偶发问题";
+            comment = "驳回：属于一次性偶发问题";
             chosenAction = "reject";
           } else {
             comment = selectedText;

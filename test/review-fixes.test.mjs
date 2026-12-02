@@ -585,3 +585,136 @@ test('rollback refuses a ledger target outside the skills root', async (t) => {
   assert.equal(result.status, 400);
   assert.match(result.data.error, /unsafe ledger target/);
 });
+
+test('status snapshot includes inline tidyPlan, ownership metadata, and accurate discard restorable state', async (t) => {
+  const f = await withListener(t);
+  const root = f.deps.skillsRoot;
+  const staging = path.join(root, '.staging');
+  await seedSkill(root, 'agent-owned-skill', 'x'.repeat(260), 'agent-owned-skill', { createdBy: 'agent' });
+  await seedSkill(root, 'user-owned-skill', 'u'.repeat(260));
+  await seedSkill(staging, 'agent-owned-skill', 'y'.repeat(260), 'agent-owned-skill', { createdBy: 'agent' });
+  await seedSkill(staging, 'user-owned-skill', 'z'.repeat(260), 'user-owned-skill', { createdBy: 'agent' });
+  await seedSkill(staging, 'short-draft', 'too short');
+
+  const snap1 = await (await fetch(`${f.base}/dsh-evolution/api/status`)).json();
+  assert.ok(snap1.tidyPlan, 'status includes tidyPlan inline to avoid waterfall layout shift');
+  assert.ok(snap1.tidyPlan.autoPromote.some((x) => x.name === 'agent-owned-skill'));
+  assert.ok(snap1.tidyPlan.autoDrop.some((x) => x.name === 'short-draft'));
+  const agentDraft = snap1.drafts.find((d) => d.name === 'agent-owned-skill');
+  const userDraft = snap1.drafts.find((d) => d.name === 'user-owned-skill');
+  assert.equal(agentDraft.existingCreatedBy, 'agent');
+  assert.equal(userDraft.existingCreatedBy, 'user');
+
+  // Cleanup returns discardedEntryIds for one-click undo
+  const cleaned = await postJson(f.base, 'tidy', { dryRun: false, only: 'cleanup' });
+  assert.equal(cleaned.status, 200);
+  assert.equal(cleaned.data.discardedEntryIds.length, 1);
+  const entryId = cleaned.data.discardedEntryIds[0];
+
+  const snap2 = await (await fetch(`${f.base}/dsh-evolution/api/status`)).json();
+  const discardEntryBefore = snap2.recentLedger.find((e) => e.id === entryId);
+  assert.equal(discardEntryBefore.restorable, true);
+  assert.equal(discardEntryBefore.alreadyRestored, false);
+
+  // After restoring, status marks the old discard entry as alreadyRestored and not restorable
+  const restored = await postJson(f.base, 'restore-draft', { id: entryId });
+  assert.equal(restored.status, 200);
+  const snap3 = await (await fetch(`${f.base}/dsh-evolution/api/status`)).json();
+  const discardEntryAfter = snap3.recentLedger.find((e) => e.id === entryId);
+  assert.equal(discardEntryAfter.restorable, false);
+  assert.equal(discardEntryAfter.alreadyRestored, true);
+});
+
+test('POST /api/config refuses tokenless non-loopback httpHost while permitting loopback and tokenized hosts', async (t) => {
+  const f = await withListener(t);
+  f.deps.saveConfig = (patch) => Object.assign(f.deps.config, patch);
+
+  const bad = await postJson(f.base, 'config', { httpEnabled: true, httpHost: '0.0.0.0' });
+  assert.equal(bad.status, 400);
+  assert.match(bad.data.error, /访问令牌/);
+
+  // IPv6 zone-ID must not throw 500 and must be treated as non-loopback
+  const zoneNoTok = await postJson(f.base, 'config', { httpEnabled: true, httpHost: 'fe80::1%eth0' });
+  assert.equal(zoneNoTok.status, 400);
+  assert.match(zoneNoTok.data.error, /访问令牌/);
+
+  // Whitespace-only token must not satisfy non-loopback requirement
+  const wsTok = await postJson(f.base, 'config', { httpEnabled: true, httpHost: '0.0.0.0', httpToken: '   ' });
+  assert.equal(wsTok.status, 400);
+
+  // Non-finite numeric input rejected cleanly
+  const badNum = await postJson(f.base, 'config', { minTurnsBetween: 'not-a-number' });
+  assert.equal(badNum.status, 400);
+
+  // Surrounding whitespace on loopback host is trimmed and restartRequired reflects listener changes
+  const trimmedLoop = await postJson(f.base, 'config', { httpEnabled: 1, httpHost: ' 127.0.0.1 ' });
+  assert.equal(trimmedLoop.status, 200);
+  assert.equal(trimmedLoop.data.config.httpHost, '127.0.0.1');
+  assert.equal(trimmedLoop.data.config.httpEnabled, true);
+
+  const modeOnly = await postJson(f.base, 'config', { mode: 'draft' });
+  assert.equal(modeOnly.status, 200);
+  assert.equal(modeOnly.data.restartRequired, false);
+
+  const good = await postJson(f.base, 'config', { httpEnabled: true, httpHost: '0.0.0.0', httpToken: ' secure-token-xyz ' });
+  assert.equal(good.status, 200);
+  assert.equal(good.data.config.httpTokenSet, true);
+  assert.equal(good.data.restartRequired, true);
+});
+
+test('chronological discard-restore-discard marks only the un-restored entry as restorable', async (t) => {
+  const f = await withListener(t);
+  const root = f.deps.skillsRoot;
+  const staging = path.join(root, '.staging');
+  await seedSkill(staging, 'cycle-draft', 'c'.repeat(260), 'cycle-draft', { createdBy: 'agent' });
+
+  const d1 = await postJson(f.base, 'discard', { name: 'cycle-draft' });
+  assert.equal(d1.status, 200);
+  const r1 = await postJson(f.base, 'restore-draft', { id: d1.data.entryId });
+  assert.equal(r1.status, 200);
+  const d2 = await postJson(f.base, 'discard', { name: 'cycle-draft' });
+  assert.equal(d2.status, 200);
+
+  const snap = await (await fetch(`${f.base}/dsh-evolution/api/status`)).json();
+  const firstEntry = snap.recentLedger.find((e) => e.id === d1.data.entryId);
+  const secondEntry = snap.recentLedger.find((e) => e.id === d2.data.entryId);
+  assert.equal(firstEntry.alreadyRestored, true);
+  assert.equal(firstEntry.restorable, false);
+  assert.equal(secondEntry.alreadyRestored, false);
+  assert.equal(secondEntry.restorable, true);
+});
+
+test('POST /api/tidy returns 207 with ok:true and partial:true on partial auto-promote success', async (t) => {
+  const f = await withListener(t);
+  const root = f.deps.skillsRoot;
+  const staging = path.join(root, '.staging');
+  await seedSkill(root, 'ok-anchor', 'a'.repeat(260), 'ok-anchor', { createdBy: 'agent' });
+  await seedSkill(root, 'bad-anchor', 'b'.repeat(260), 'bad-anchor', { createdBy: 'agent' });
+  await seedSkill(staging, 'ok-anchor', 'c'.repeat(260), 'ok-anchor', { createdBy: 'agent' });
+  await seedSkill(staging, 'bad-anchor', 'd'.repeat(260), 'bad-anchor', { createdBy: 'agent' });
+  // Symlinked references directory inside bad-anchor forces promoteDraft to refuse while ok-anchor succeeds
+  const externalRefs = path.join(path.dirname(root), 'ext-refs');
+  await fs.mkdir(externalRefs, { recursive: true });
+  await fs.writeFile(path.join(externalRefs, 'payload.md'), 'outside');
+  await fs.symlink(externalRefs, path.join(root, 'bad-anchor', 'references'));
+  await fs.mkdir(path.join(staging, 'bad-anchor', 'references'), { recursive: true });
+  await fs.writeFile(path.join(staging, 'bad-anchor', 'references', 'payload.md'), 'draft payload');
+
+  const res = await postJson(f.base, 'tidy', { dryRun: false, only: 'auto' });
+  assert.equal(res.status, 207);
+  assert.equal(res.data.ok, true);
+  assert.equal(res.data.partial, true);
+  assert.ok(Array.isArray(res.data.promoted) && res.data.promoted.includes('ok-anchor'));
+  assert.ok(Array.isArray(res.data.errors) && res.data.errors.length === 1);
+});
+
+test('desktop and mobile share unified Apple motion curves and reduced-motion safeguards', async () => {
+  const [client, mobile] = await Promise.all([read('client.js'), read('lib/mobile-page.js')]);
+  assert.match(client, /--evo-ease-apple:\s*cubic-bezier\(\.32,\s*\.72,\s*0,\s*1\)/);
+  assert.match(mobile, /--ease-apple:\s*cubic-bezier\(0\.32,\s*0\.72,\s*0,\s*1\)/);
+  assert.match(client, /prefers-reduced-motion:\s*reduce/);
+  assert.match(mobile, /prefers-reduced-motion:\s*reduce/);
+  assert.match(mobile, /sheet-grabber/);
+  assert.match(mobile, /nav-indicator/);
+});
+
