@@ -249,4 +249,95 @@ test("buildStatusSnapshot produces tidyPlan equivalent to standalone planTidy wi
   assert.deepEqual(snap.tidyPlan.groups, direct.groups);
 });
 
+test("review-runner preserves lastSaved atomically and falls back to live session events", async (t) => {
+  const { writeLastReviewState, collectTurnEvents } = await import("../lib/review-runner.js");
+  const root = await mkTmp(t, "dsh-runner-");
+
+  writeLastReviewState(root, { status: "saved", target: "skill-a", action: "create" });
+  writeLastReviewState(root, { status: "skipped", reason: "no tool calls" });
+  const state = await readJsonFileSafe(path.join(root, ".last_review.json"));
+  assert.equal(state.status, "skipped");
+  assert.equal(state.lastSaved.status, "saved");
+  assert.equal(state.lastSaved.target, "skill-a");
+
+  const fakeSession = {
+    seq: 3,
+    eventAt: (i) =>
+      [
+        { type: "user/message", text: "hi" },
+        { type: "system/heartbeat" },
+        { type: "tool/call", name: "bash" },
+      ][i],
+  };
+  const collected = collectTurnEvents([], fakeSession);
+  assert.equal(collected.length, 2);
+  assert.equal(collected[0].type, "user/message");
+  assert.equal(collected[1].type, "tool/call");
+});
+
+test("commands adapter registers /evolution and evolution_review_center with canonical brief formatting", async (t) => {
+  const { registerEvolutionCommands, formatBriefMarkdown } = await import("../lib/commands.js");
+  const { CONFIG_DEFAULTS } = await import("../lib/config.js");
+
+  const root = await mkTmp(t, "dsh-cmd-");
+  const draftDir = path.join(root, ".staging", "cmd-draft");
+  await fs.mkdir(draftDir, { recursive: true });
+  await fs.writeFile(
+    path.join(draftDir, "SKILL.md"),
+    "---\nname: cmd-draft\ndescription: cmd test\nmetadata:\n  createdBy: agent\n---\n\n1. Check logs\n",
+  );
+
+  let registeredCmd = null;
+  let registeredTool = null;
+  let cmdDisposed = false;
+  let toolDisposed = false;
+  const fakeCtx = {
+    commands: {
+      register: (def) => {
+        registeredCmd = def;
+        return () => {
+          cmdDisposed = true;
+        };
+      },
+    },
+    tools: {
+      register: (def) => {
+        registeredTool = def;
+        return () => {
+          toolDisposed = true;
+        };
+      },
+    },
+  };
+
+  const dispose = registerEvolutionCommands(fakeCtx, {
+    config: { ...CONFIG_DEFAULTS },
+    skillsRoot: root,
+    triggerReview: async () => ({ ok: true, message: "ok" }),
+    triggerConsolidation: async () => ({ ok: true, skipped: true, reason: "few" }),
+    runFork: async () => "{}",
+  });
+
+  const md = formatBriefMarkdown({ name: "cmd-draft", description: "d", briefing: { titleZh: "标题" } }, 0, {
+    includeCommandHints: true,
+  });
+  assert.match(md, /\/evolution approve cmd-draft/);
+
+  const briefRes = await registeredCmd.handler({ rawInput: "brief" });
+  assert.equal(briefRes.kind, "success");
+  assert.match(briefRes.text, /cmd-draft/);
+
+  const toolBrief = await registeredTool.execute({ action: "brief" }, {});
+  assert.match(toolBrief, /cmd-draft/);
+
+  const approveRes = await registeredCmd.handler({ rawInput: "approve cmd-draft" });
+  assert.equal(approveRes.kind, "success");
+  await fs.access(path.join(root, "cmd-draft", "SKILL.md"));
+
+  dispose();
+  assert.equal(cmdDisposed, true);
+  assert.equal(toolDisposed, true);
+});
+
+
 
