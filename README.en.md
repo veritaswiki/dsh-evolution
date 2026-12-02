@@ -96,8 +96,8 @@ This section separates the dimensions that "language support" can mean, so docum
 
 | Dimension | Support |
 |---|---|
-| **Documentation** | Simplified Chinese (`README.md`) and English (`README.en.md`); both share the same structure, sections, and configuration tables. Also [`CHANGELOG.md`](./CHANGELOG.md), [`CONTRIBUTING.md`](./CONTRIBUTING.md), [`SECURITY.md`](./SECURITY.md) |
-| **Plugin UI** | Simplified Chinese. `locale/zh.json` and `locale/en.json` cover the plugin name, description, and settings metadata; **a full English UI is not available yet** — see [Known limitations](#known-limitations) |
+| **Documentation** | Simplified Chinese (`README.md`) and English (`README.en.md`); both share the same structure, sections, and configuration tables. [`CHANGELOG.md`](./CHANGELOG.md), [`CONTRIBUTING.md`](./CONTRIBUTING.md), and [`SECURITY.md`](./SECURITY.md) are currently English-only |
+| **Plugin UI** | Simplified Chinese. `locale/zh.json` and `locale/en.json` cover the plugin name, description, and page meta; **a full English UI is not available yet** — see [Known limitations](#known-limitations) |
 | **Review briefing** | Built-in Chinese briefing (when to use, key steps, risks); skill bodies may be written in any language |
 | **Skill content** | Language-agnostic: `SKILL.md` files in Chinese, English, or other languages can be loaded, reviewed, and generated |
 | **Implementation** | JavaScript (ESM), no build step. `vendor/hermes/` is a verbatim Python copy of Nous Research `hermes-agent`, used only for parity and prompt-fidelity audits |

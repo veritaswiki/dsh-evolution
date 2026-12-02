@@ -96,8 +96,8 @@ DSH 进化把这段空白做成一条闭环：
 
 | 维度 | 支持情况 |
 |---|---|
-| **文档语言** | 简体中文（`README.md`）与英文（`README.en.md`），两份结构、章节与配置表一一对应；另有 [`CHANGELOG.md`](./CHANGELOG.md)、[`CONTRIBUTING.md`](./CONTRIBUTING.md)、[`SECURITY.md`](./SECURITY.md) |
-| **插件界面** | 简体中文。`locale/zh.json` 与 `locale/en.json` 覆盖插件名称、描述与设置页元数据；**完整英文 UI 尚未提供**，见[已知限制](#已知限制) |
+| **文档语言** | 简体中文（`README.md`）与英文（`README.en.md`），两份结构、章节与配置表一一对应；[`CHANGELOG.md`](./CHANGELOG.md)、[`CONTRIBUTING.md`](./CONTRIBUTING.md)、[`SECURITY.md`](./SECURITY.md) 目前为英文 |
+| **插件界面** | 简体中文。`locale/zh.json` 与 `locale/en.json` 覆盖插件名称、描述与页面 meta；**完整英文 UI 尚未提供**，见[已知限制](#已知限制) |
 | **审阅简报** | 内置中文简报（适用场景、关键步骤、风险提示），技能正文可使用任意语言 |
 | **技能内容** | 与自然语言无关：中文、英文或其他语言的 `SKILL.md` 都可被加载、复盘与生成 |
 | **实现语言** | JavaScript（ESM），无构建步骤；`vendor/hermes/` 是 Nous Research `hermes-agent` 的 Python 逐字副本，仅用于能力对齐与提示词保真审计 |
