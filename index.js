@@ -19,10 +19,18 @@ import z from "@deepseek-ai/schemastery";
 import { buildSnapshot, Throttle } from "./lib/collector.js";
 import { runReview, activeReviewChildIds } from "./lib/reflector.js";
 import { synthesize } from "./lib/synthesizer.js";
-import { applySynthesis, listDrafts, promoteDraft, discardDraft, listSkills } from "./lib/applier.js";
+import {
+  applySynthesis,
+  listDrafts,
+  discardDraft,
+  listSkills,
+  refineDraftWithComment,
+  promoteDraftWithDirective,
+} from "./lib/applier.js";
 import { readEntries, rollbackEntry, maybeRotateLedger, gcBlobs } from "./lib/ledger.js";
 import { applyAutomaticTransitions, adoptSkill, disownSkill, bumpUsage } from "./lib/usage.js";
-import { registerEvolutionHttp, buildSnapshot as buildHttpSnapshot, refineDraftWithComment } from "./lib/http-api.js";
+import { buildStatusSnapshot } from "./lib/status.js";
+import { registerEvolutionHttp } from "./lib/http-api.js";
 import { runConsolidation } from "./lib/consolidation.js";
 import {
   CONFIG_DEFAULTS,
@@ -359,7 +367,7 @@ export function apply(ctx, rawConfig = {}) {
         switch (sub) {
           case "brief":
           case "drafts": {
-            const snap = await buildHttpSnapshot(skillsRoot, config);
+            const snap = await buildStatusSnapshot(skillsRoot, config);
             const targetName = parts[1];
             const list = targetName ? snap.drafts.filter((d) => d.name === targetName) : snap.drafts;
             if (!list.length) return ok("当前没有待审阅的技能草稿。");
@@ -397,20 +405,16 @@ export function apply(ctx, rawConfig = {}) {
             const target = parts[1];
             const comment = parts.slice(2).join(" ").trim();
             if (!target) return fail("用法：/evolution approve <skill-name> [您的批示]");
-            const refined = comment
-              ? await refineDraftWithComment(skillsRoot, target, comment, runPromptFork)
-              : { ok: false };
-            if (comment && !refined.ok) return fail(`批示修订失败，草稿未入库：${refined.error}`);
-            const r = await promoteDraft(skillsRoot, target, {
+            const r = await promoteDraftWithDirective(skillsRoot, target, {
               actor: "user",
               comment,
-              aiAnalysis: refined.ok ? refined.aiAnalysis : "",
-              refinedContent: refined.ok ? refined.refinedContent : null,
+              evolveWithComment: Boolean(comment),
+              runFork: runPromptFork,
             });
             if (!r.ok) return fail(`采纳失败：${r.error}`);
             return ok(
               comment
-                ? `✅ 已按您的批示采纳 "${target}" 到正式技能库！${refined.ok ? `\n🤖 AI 进化汇报：${refined.aiAnalysis}` : ""}`
+                ? `✅ 已按您的批示采纳 "${target}" 到正式技能库！${r.aiAnalysis ? `\n🤖 AI 进化汇报：${r.aiAnalysis}` : ""}`
                 : `✅ 已采纳 "${target}" 到正式技能库（未附批示，按当前草稿入库）。`,
             );
           }
@@ -538,7 +542,7 @@ export function apply(ctx, rawConfig = {}) {
     },
     async execute(args, toolCtx) {
       const action = args?.action || "interactive_review";
-      const snap = await buildHttpSnapshot(skillsRoot, config);
+      const snap = await buildStatusSnapshot(skillsRoot, config);
       const drafts = snap.drafts || [];
       if (!drafts.length) {
         return "当前没有待审阅的 DSH 进化技能草稿（正式技能库已有 " + (snap.stats?.skills || 0) + " 个技能）。";
@@ -663,22 +667,17 @@ export function apply(ctx, rawConfig = {}) {
       }
 
       // approve
-      let refined = { ok: false };
-      if (!directApprove) {
-        refined = await refineDraftWithComment(skillsRoot, targetDraft.name, comment, runPromptFork);
-        if (!refined.ok) return `批示融合失败，草稿未入库：${refined.error}`;
-      }
-      const r = await promoteDraft(skillsRoot, targetDraft.name, {
+      const r = await promoteDraftWithDirective(skillsRoot, targetDraft.name, {
         actor: "user",
         comment,
-        aiAnalysis: refined.ok ? refined.aiAnalysis : "",
-        refinedContent: refined.ok ? refined.refinedContent : null,
+        evolveWithComment: !directApprove,
+        runFork: runPromptFork,
       });
       if (!r.ok) return `采纳失败：${r.error}`;
       return (
         `✅ **已采纳并升入正式技能库：\`${targetDraft.name}\`**\n\n` +
         (directApprove ? "- **方式**：按当前草稿直接采纳\n" : `- **您的批示**：${comment}\n`) +
-        (refined.ok ? `- **🤖 AI 批示融合分析**：${refined.aiAnalysis}\n` : "") +
+        (r.aiAnalysis ? `- **🤖 AI 批示融合分析**：${r.aiAnalysis}\n` : "") +
         `- **账本记录 ID**：\`${r.entryId}\``
       );
     },

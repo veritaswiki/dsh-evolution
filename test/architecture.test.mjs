@@ -172,3 +172,81 @@ test("config SSOT validates patches, applies env overrides, migrates legacy sett
   assert.equal("httpToken" in pub, false);
 });
 
+test("refineDraftWithComment refuses symlinked .staging or SKILL.md", async (t) => {
+  const { refineDraftWithComment } = await import("../lib/applier.js");
+  const root = await mkTmp(t, "dsh-refine-");
+  const outside = await mkTmp(t, "dsh-refine-out-");
+  await fs.writeFile(path.join(outside, "SKILL.md"), "---\nname: linked\ndescription: d\n---\n\nsecret\n");
+  await fs.mkdir(path.join(root, ".staging", "linked"), { recursive: true });
+  await fs.symlink(path.join(outside, "SKILL.md"), path.join(root, ".staging", "linked", "SKILL.md"));
+
+  const r = await refineDraftWithComment(root, "linked", "add rule", async () => "{}");
+  assert.equal(r.ok, false);
+  assert.match(r.error, /symbolic link/);
+  assert.match(await fs.readFile(path.join(outside, "SKILL.md"), "utf8"), /secret/);
+});
+
+test("promoteDraftWithDirective fails closed on refine failure and supports directive fusion", async (t) => {
+  const { promoteDraftWithDirective } = await import("../lib/applier.js");
+  const root = await mkTmp(t, "dsh-dir-");
+  const draftDir = path.join(root, ".staging", "my-skill");
+  await fs.mkdir(draftDir, { recursive: true });
+  await fs.writeFile(
+    path.join(draftDir, "SKILL.md"),
+    "---\nname: my-skill\ndescription: original\nmetadata:\n  createdBy: agent\n---\n\n1. Step one\n",
+  );
+
+  // Fail closed when refine fails
+  const failed = await promoteDraftWithDirective(root, "my-skill", {
+    comment: "add guard",
+    evolveWithComment: true,
+    runFork: async () => "not json",
+  });
+  assert.equal(failed.ok, false);
+  await fs.access(path.join(draftDir, "SKILL.md"));
+  await assert.rejects(fs.access(path.join(root, "my-skill", "SKILL.md")));
+
+  // Succeeds when refine returns valid JSON
+  const ok = await promoteDraftWithDirective(root, "my-skill", {
+    comment: "add guard",
+    evolveWithComment: true,
+    runFork: async () =>
+      '```json\n{"action":"patch","aiAnalysis":"已插入护栏","frontmatter":{"name":"my-skill","description":"updated"},"body":"1. Step one\\n2. Guard check"}\n```',
+  });
+  assert.equal(ok.ok, true, JSON.stringify(ok));
+  assert.equal(ok.aiAnalysis, "已插入护栏");
+  const finalMd = await fs.readFile(path.join(root, "my-skill", "SKILL.md"), "utf8");
+  assert.match(finalMd, /Guard check/);
+});
+
+test("buildStatusSnapshot produces tidyPlan equivalent to standalone planTidy without double counting", async (t) => {
+  const { buildStatusSnapshot } = await import("../lib/status.js");
+  const { planTidy } = await import("../lib/tidy.js");
+  const { CONFIG_DEFAULTS } = await import("../lib/config.js");
+
+  const root = await mkTmp(t, "dsh-snap-");
+  await fs.mkdir(path.join(root, "alpha-skill"), { recursive: true });
+  await fs.writeFile(
+    path.join(root, "alpha-skill", "SKILL.md"),
+    `---\nname: alpha-skill\ndescription: alpha\nmetadata:\n  createdBy: agent\n---\n\n${"a".repeat(260)}\n`,
+  );
+  await fs.mkdir(path.join(root, ".staging", "alpha-skill"), { recursive: true });
+  await fs.writeFile(
+    path.join(root, ".staging", "alpha-skill", "SKILL.md"),
+    `---\nname: alpha-skill\ndescription: alpha v2\nmetadata:\n  createdBy: agent\n---\n\n${"b".repeat(260)}\n`,
+  );
+  await fs.mkdir(path.join(root, ".staging", "corrupt-draft"), { recursive: true });
+
+  const [snap, direct] = await Promise.all([
+    buildStatusSnapshot(root, { ...CONFIG_DEFAULTS }),
+    planTidy(root),
+  ]);
+  assert.equal(snap.tidyPlan.summary.total, 2);
+  assert.equal(direct.summary.total, 2);
+  assert.deepEqual(snap.tidyPlan.autoPromote, direct.autoPromote);
+  assert.deepEqual(snap.tidyPlan.corrupt, direct.corrupt);
+  assert.deepEqual(snap.tidyPlan.autoDrop, direct.autoDrop);
+  assert.deepEqual(snap.tidyPlan.groups, direct.groups);
+});
+
+
