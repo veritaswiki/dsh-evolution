@@ -14,7 +14,7 @@
 [![Hermes parity](https://img.shields.io/badge/Hermes%20parity-41%2F41-8b7cf6.svg)](#能力对齐与审计)
 [![Arch gate](https://img.shields.io/badge/arch%20gate-12%2F12-6366f1.svg)](#开发与验证)
 
-🌐 [**简体中文**](./README.md) · [English](./README.en.md) · [更新日志](./CHANGELOG.md) · [安全策略](./SECURITY.md)
+🌐 [**简体中文**](./README.md) · [English](./README.en.md) · [在线展示站](https://veritaswiki.github.io/dsh-evolution/?lang=zh) · [更新日志](./CHANGELOG.md) · [安全策略](./SECURITY.md)
 
 </div>
 
