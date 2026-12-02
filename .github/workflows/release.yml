@@ -26,9 +26,13 @@ jobs:
 
       - name: Run verification suite
         run: |
+          for f in index.js client.js lib/*.js; do
+            node --check "$f"
+          done
           node --test test/*.test.js test/*.test.mjs
           node tools/verify-parity.mjs
           node tools/verify-prompt-fidelity.mjs
+          node tools/verify-architecture.mjs
           node scripts/sanitize-check.mjs
 
       - name: Pack version-free release tarball (dsh-evolution.tgz)

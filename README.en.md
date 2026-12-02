@@ -3,8 +3,9 @@
 [![CI](https://github.com/veritaswiki/dsh-evolution/actions/workflows/ci.yml/badge.svg)](https://github.com/veritaswiki/dsh-evolution/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](./LICENSE)
 [![Node](https://img.shields.io/badge/Node-%3E%3D20.11-informational.svg)](#development)
-[![Tests](https://img.shields.io/badge/tests-95%20passed-34d399.svg)](#development)
+[![Tests](https://img.shields.io/badge/tests-189%20passed-34d399.svg)](#development)
 [![Hermes parity](https://img.shields.io/badge/Hermes%20parity-41%2F41-8b7cf6.svg)](#capability-parity)
+[![Arch gate](https://img.shields.io/badge/arch%20gate-12%2F12-6366f1.svg)](#development)
 
 > DSH's `skill` tool can load skills, but it cannot write them back. DSH Evolution adds the write-back half: after a turn, it reviews the session, distills reusable experience into skill drafts, runs four code-level gates, and waits for your decision — with a ledger and single-entry rollback.
 
@@ -44,15 +45,12 @@ The mobile side is a standalone PWA at `/dsh-evolution/mobile`, installable to t
 
 | Stage | File | Responsibility |
 |---|---|---|
-| Collect | `lib/collector.js` | Strip injected blocks, detect signals, throttle, digest history, trim to `maxChars` |
-| Review | `lib/reflector.js` + `lib/prompts.js` | Read-only fork or auxiliary endpoint; prompts are verbatim from Hermes (see `vendor/hermes/`) |
-| Distill | `lib/synthesizer.js` | Structured JSON → `SKILL.md` content (pure functions) |
-| Gate | `lib/gatekeeper.js` | Four static checks, below |
-| Apply | `lib/applier.js` | draft/apply locations, ownership protection, promotion, anchor patches, reject/restore |
-| Ledger | `lib/ledger.js` | JSONL ledger, SHA-256 blobs, single-entry rollback, rotation, blob GC |
-| Lifecycle | `lib/usage.js` | `.usage.json` telemetry, three states, pinned/protected skills, adopt/disown |
-| Consolidation | `lib/consolidation.js` | Prefix clustering + LLM plan validation (atomic: one invalid operation rejects the batch) |
-| UI | `client.js` + `lib/mobile-page.js` + `lib/http-api.js` | Web workbench, mobile PWA, `/dsh-evolution/api/*` |
+| Guards & Contracts (L0) | `lib/fs-guard.js` + `lib/provenance.js` + `lib/ui-contract.js` | Path/symlink containment, atomic writes, ownership rules, shared desktop/mobile copy & motion tokens SSOT |
+| Config & Storage (L1) | `lib/config.js` + `lib/ledger.js` + `lib/usage.js` | Canonical config validation (`0o600` atomic persistence), JSONL ledger + SHA-256 blob rollback, `.usage.json` lifecycle |
+| Collect & Review (L1–L2) | `lib/collector.js` + `lib/reflector.js` + `lib/prompts.js` + `lib/review-runner.js` | Strip injected blocks, throttle & bounded digest, read-only fork / auxiliary review, orchestration; verbatim Hermes prompts (`vendor/hermes/`) |
+| Distill & Gate (L0–L1) | `lib/synthesizer.js` + `lib/gatekeeper.js` | Pure JSON → `SKILL.md` synthesis and four static checks (below) |
+| Apply & Triage (L2) | `lib/applier.js` + `lib/tidy.js` + `lib/consolidation.js` + `lib/status.js` | draft/apply writes, anchor patches, directive refinement, undoable discard/restore, Tidy grouping, umbrella consolidation & read snapshot |
+| UI & Adapters (L3–L4) | `index.js` + `lib/commands.js` + `lib/http-api.js` + `lib/mobile-page.js` + `client.js` | Cordis wiring, `/evolution` command & tool, `/dsh-evolution/api/*`, mobile PWA & desktop workbench |
 
 ### Four gates (`lib/gatekeeper.js`)
 
@@ -258,13 +256,14 @@ The `evolution_review_center` tool serves chat and mobile: `action` is `brief`, 
 ## Development
 
 ```bash
-npm test                # 95 tests, including HTTP security, reject/restore, anchor patches, and PWA regressions
+npm test                # 189 tests covering architecture, HTTP security, reject/restore, anchor patches, and PWA regressions
 npm run audit:parity    # 41 capability checks (37 Hermes + 4 DSH-only)
 npm run audit:prompts   # byte-for-byte prompt fidelity (LESSON_LAYER_BLOCK / _DO_NOT_CAPTURE_BLOCK)
+npm run audit:arch      # 12 architecture governance checks (flat lib/, zero cycles, L0–L4 DAG, SSOT & UI contract sync)
 npm run sanitize        # sanitization gate; passes only at 0 hits
 ```
 
-Requires Node ≥ 20.11 (`tools/*.mjs` uses `import.meta.dirname`) and DSH `>=0.2.2-rc.1 <0.3.0`. CI runs syntax checks, unit tests, both audits, and the sanitization gate.
+Requires Node ≥ 20.11 (`tools/*.mjs` uses `import.meta.dirname`) and DSH `>=0.2.2-rc.1 <0.3.0`. CI runs syntax checks, all 189 tests, all three audits (parity, prompts, architecture), and the sanitization gate.
 
 ### Capability parity
 

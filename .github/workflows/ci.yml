@@ -24,8 +24,8 @@ jobs:
             node --check "$f"
           done
 
-      - name: Run unit and HTTP security regression tests
-        run: node --test test/*.test.mjs
+      - name: Run unit, architecture, and HTTP security regression tests
+        run: node --test test/*.test.js test/*.test.mjs
 
       - name: Run capability parity audit (41/41)
         run: node tools/verify-parity.mjs

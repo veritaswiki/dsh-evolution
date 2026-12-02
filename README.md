@@ -3,8 +3,9 @@
 [![CI](https://github.com/veritaswiki/dsh-evolution/actions/workflows/ci.yml/badge.svg)](https://github.com/veritaswiki/dsh-evolution/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](./LICENSE)
 [![Node](https://img.shields.io/badge/Node-%3E%3D20.11-informational.svg)](#开发)
-[![Tests](https://img.shields.io/badge/tests-95%20passed-34d399.svg)](#开发)
+[![Tests](https://img.shields.io/badge/tests-189%20passed-34d399.svg)](#开发)
 [![Hermes parity](https://img.shields.io/badge/Hermes%20parity-41%2F41-8b7cf6.svg)](#能力对齐与审计)
+[![Arch gate](https://img.shields.io/badge/arch%20gate-12%2F12-6366f1.svg)](#开发)
 
 > DSH 的 `skill` 工具只能加载技能，不能写回技能。DSH 进化补上写回的那一段：回合结束后自动复盘会话、把经验蒸馏成技能草稿、过四道代码级闸门后等你决定，全程记账、可单条回滚。
 
@@ -44,15 +45,12 @@
 
 | 环节 | 文件 | 做什么 |
 |---|---|---|
-| 采集 | `lib/collector.js` | 剥离系统注入块，识别复盘信号，节流，压缩历史为摘要，裁剪到 `maxChars` |
-| 复盘 | `lib/reflector.js` + `lib/prompts.js` | fork 只读复盘或调辅助端点；提示词逐字取自 Hermes（见 `vendor/hermes/`） |
-| 蒸馏 | `lib/synthesizer.js` | 结构化 JSON → `SKILL.md` 内容（纯函数） |
-| 闸门 | `lib/gatekeeper.js` | 四道静态检查，见下表 |
-| 落盘 | `lib/applier.js` | draft/apply 两种落盘位置，归属保护，提升草稿，锚点补丁，驳回归档与恢复 |
-| 记账 | `lib/ledger.js` | JSONL 账本、SHA-256 blob、单条回滚、轮转与 blob GC |
-| 生命周期 | `lib/usage.js` | `.usage.json` 遥测、三态转换、pinned/保护技能、adopt/disown |
-| 建伞合并 | `lib/consolidation.js` | 前缀聚类 + LLM 计划校验（原子性：一条不合规整批拒绝） |
-| 展示 | `client.js` + `lib/mobile-page.js` + `lib/http-api.js` | Web 工作台、手机 PWA 与 `/dsh-evolution/api/*` |
+| 安全与契约（L0） | `lib/fs-guard.js` + `lib/provenance.js` + `lib/ui-contract.js` | 路径/符号链接 containment、原子落盘、归属权判定、前后端共享文案与动效 Token SSOT |
+| 配置与存储（L1） | `lib/config.js` + `lib/ledger.js` + `lib/usage.js` | 默认配置与白名单校验（`0o600` 原子持久化）、JSONL 账本与 SHA-256 blob 回滚、`.usage.json` 三态生命周期 |
+| 采集与复盘（L1–L2） | `lib/collector.js` + `lib/reflector.js` + `lib/prompts.js` + `lib/review-runner.js` | 剥离系统注入块、节流与有界摘要、只读 fork / 辅助端点复盘、回合编排；提示词逐字取自 Hermes（见 `vendor/hermes/`） |
+| 蒸馏与闸门（L0–L1） | `lib/synthesizer.js` + `lib/gatekeeper.js` | 结构化 JSON → `SKILL.md` 纯函数合成与四道静态闸门（见下表） |
+| 落盘与整理（L2） | `lib/applier.js` + `lib/tidy.js` + `lib/consolidation.js` + `lib/status.js` | draft/apply 落盘、锚点补丁、批示润色、驳回归档恢复、Tidy 分组、LLM 建伞合并与只读状态快照 |
+| 展示与适配（L3–L4） | `index.js` + `lib/commands.js` + `lib/http-api.js` + `lib/mobile-page.js` + `client.js` | Cordis 插件装配、`/evolution` 命令与工具、`/dsh-evolution/api/*`、手机 PWA 与桌面 Web 工作台 |
 
 ### 四道闸门（`lib/gatekeeper.js`）
 
@@ -260,13 +258,14 @@ dsh plugin --profile web add ./dsh-evolution
 ## 开发
 
 ```bash
-npm test                # 95 个测试，含 HTTP 安全、驳回恢复、锚点补丁与 PWA 回归（node --test test/*.test.mjs）
+npm test                # 189 个测试，含架构分层、HTTP 安全、驳回恢复、锚点补丁与 PWA 回归
 npm run audit:parity    # 41 项能力对齐审计（37 项 Hermes 能力 + 4 项 DSH 独有）
 npm run audit:prompts   # 两段提示词逐字节保真度（LESSON_LAYER_BLOCK / _DO_NOT_CAPTURE_BLOCK）
+npm run audit:arch      # 12 项架构门禁（扁平打包、零循环依赖、L0–L4 分层 DAG、SSOT 与 UI 契约同步）
 npm run sanitize        # 脱敏门禁，0 命中才通过
 ```
 
-需要 Node ≥ 20.11（`tools/*.mjs` 用 `import.meta.dirname`），DSH 版本范围为 `>=0.2.2-rc.1 <0.3.0`。CI 会跑语法检查、单元测试、两道审计和脱敏门禁。
+需要 Node ≥ 20.11（`tools/*.mjs` 用 `import.meta.dirname`），DSH 版本范围为 `>=0.2.2-rc.1 <0.3.0`。CI 会跑语法检查、全部 189 个测试、三道审计（能力对齐 / 提示词保真 / 架构门禁）和脱敏门禁。
 
 ### 能力对齐与审计
 

@@ -26,20 +26,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 - Five-view workbench load is reduced: draft/skills/ledger tabs appear only when they have content; zero-value stat cards, duplicate actions, and always-visible advanced settings are gone.
-- One motion language across the desktop workbench and mobile PWA: 120/180/280/380ms with `ease` / `ease-spring`, a sliding tab indicator, reveal transitions, toast/toast-action motion, number transitions, and a global `prefers-reduced-motion` fallback.
+- One Apple-grade motion language across the desktop workbench and mobile PWA (`lib/ui-contract.js`): 120/180/280/380ms with unified `ease` / `ease-apple` / `ease-spring` curves, a sliding tab indicator, 1:1 interruptible drag gestures, reveal transitions, toast/toast-action motion, number transitions, and a global `prefers-reduced-motion` fallback.
 - Settings are grouped into run / review / phone access, with advanced parameters behind a disclosure.
-- Mobile and desktop share the same action vocabulary: 采纳 / 补充批示 / 驳回 / 回滚 / 恢复草稿.
+- Mobile and desktop share the same canonical UI contract and action vocabulary (`lib/ui-contract.js`): 采纳 / 补充批示 / 驳回 / 回滚 / 恢复草稿.
+- Modularized backend into a strict acyclic L0–L4 DAG with dedicated SSOT modules (`lib/fs-guard.js`, `lib/config.js`, `lib/status.js`, `lib/review-runner.js`, `lib/commands.js`, `lib/ui-contract.js`), removing `lib/skill-name.js`, cutting `index.js` by 68% and `lib/http-api.js` by 49%, and adding a CI-enforced architecture gate (`npm run audit:arch`, 12 checks).
+- Declared `dsh.catalog` / `dsh.compatibility` metadata in `package.json` and adaptive light/dark styling in `icon.svg` for DSH plugin marketplaces.
 
 ### Fixed
 - Tidy's "same name → upgrade existing skill" path now patches an agent-owned anchor instead of creating a new skill; similar names and user-authored anchors stay in review.
 - Tidy cleanup archives invalid drafts through the ledger-backed discard path, so they can be restored.
 - Batch promotion preflights the whole group and refuses to overwrite any user-authored target, avoiding partially applied batches.
 - Rejected drafts are no longer physically deleted; the ledger can restore them.
-- Ledger rollback refuses a `discard` entry and directs the user to restore instead of writing a draft into the formal library.
+- Ledger rollback refuses a `discard` entry and directs the user to restore instead of writing a draft into the formal library, and validates target skill names, reserved directories, and 64-hex blob SHAs fail-closed.
 - Single-member Tidy groups no longer swallow a draft that should be reviewed individually.
+- Hardened symlink containment (`pathInsideNoSymlink` lexical containment + ancestor walk + TOCTOU re-checks), prototype-pollution guards in `lib/usage.js`, strict numeric/range/boolean config validation with `0o600` settings persistence, collision-safe archive naming, and `SettingsPanel` concurrent-edit save race protection.
 
 ### Tests
-- 95 tests, adding coverage for rename consistency, optional-directive promotion, anchor patches, user-owned target protection, symlink containment, batch preflight, reject/restore, scoped Tidy, public PWA assets with a token, path containment, and the mobile shell's no-mandatory-directive contract.
+- 189 tests across `test/*.test.js` and `test/*.test.mjs`, plus 41/41 Hermes parity checks, 2/2 byte-identical prompt checks, 12/12 architecture gate checks, and 0-hit sanitization.
 
 ## [0.1.1] - 2026-11-29
 

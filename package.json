@@ -55,7 +55,7 @@
     "assets/screenshots/*.png"
   ],
   "scripts": {
-    "test": "node --test test/*.test.mjs",
+    "test": "node --test test/*.test.js test/*.test.mjs",
     "audit:parity": "node tools/verify-parity.mjs",
     "audit:prompts": "node tools/verify-prompt-fidelity.mjs",
     "audit:arch": "node tools/verify-architecture.mjs",
@@ -75,6 +75,29 @@
   "dsh": {
     "bundle": {
       "patch": "./cordis.patch.yml"
+    },
+    "catalog": {
+      "category": "workflow",
+      "summary": {
+        "en": "Closed-loop skill self-evolution for DSH: post-turn review, optional directive fusion, 4-gate safety validation, SHA-256 ledger rollback, grouped Tidy review & mobile PWA.",
+        "zh": "DSH 闭环技能自进化：回合后只读复盘并蒸馏技能草稿，支持中文简报、可选批示融合、四道安全闸门、SHA-256 账本单条回滚、Tidy 分组直出与手机 PWA。"
+      },
+      "capabilities": [
+        "skills-fs",
+        "session-events",
+        "subagent-fork",
+        "http-api",
+        "mobile-pwa",
+        "settings-ui",
+        "commands",
+        "tools"
+      ]
+    },
+    "compatibility": {
+      "dsh": ">=0.2.2-rc.1 <0.3.0",
+      "profiles": [
+        "web"
+      ]
     },
     "client": {
       "platform": "web",
