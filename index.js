@@ -14,7 +14,6 @@
 
 import fs from "node:fs";
 import path from "node:path";
-import os from "node:os";
 import z from "@deepseek-ai/schemastery";
 
 import { buildSnapshot, Throttle } from "./lib/collector.js";
@@ -25,6 +24,14 @@ import { readEntries, rollbackEntry, maybeRotateLedger, gcBlobs } from "./lib/le
 import { applyAutomaticTransitions, adoptSkill, disownSkill, bumpUsage } from "./lib/usage.js";
 import { registerEvolutionHttp, buildSnapshot as buildHttpSnapshot, refineDraftWithComment } from "./lib/http-api.js";
 import { runConsolidation } from "./lib/consolidation.js";
+import {
+  CONFIG_DEFAULTS,
+  resolveSkillsRoot,
+  loadPersistedConfig,
+  savePersistedConfig,
+  applyEnvOverrides,
+} from "./lib/config.js";
+import { LAST_REVIEW_FILENAME, THROTTLE_FILENAME } from "./lib/fs-guard.js";
 
 export const name = "dsh-evolution";
 export const inject = ["agents", "subagents", "commands", "tools"];
@@ -32,89 +39,44 @@ export const inject = ["agents", "subagents", "commands", "tools"];
 export const Config = z.object({
   enabled: z.boolean().default(false).description("是否启用 DSH 进化复盘（默认关闭，确认费用与隐私后启用）"),
 
-  httpEnabled: z.boolean().default(true).description("是否启动独立 HTTP 手机审批服务"),
-  httpHost: z.string().default("127.0.0.1").description("独立 HTTP 监听地址；非回环地址必须设置 httpToken"),
-  httpPort: z.number().default(18890).description("独立 HTTP 端口；DSH_EVOLUTION_PORT 可覆盖"),
-  httpToken: z.string().default("").description("HTTP 访问令牌；设置后所有 API 和手机页面均需认证"),
+  httpEnabled: z.boolean().default(CONFIG_DEFAULTS.httpEnabled).description("是否启动独立 HTTP 手机审批服务"),
+  httpHost: z.string().default(CONFIG_DEFAULTS.httpHost).description("独立 HTTP 监听地址；非回环地址必须设置 httpToken"),
+  httpPort: z.number().default(CONFIG_DEFAULTS.httpPort).description("独立 HTTP 端口；DSH_EVOLUTION_PORT 可覆盖"),
+  httpToken: z.string().default(CONFIG_DEFAULTS.httpToken).description("HTTP 访问令牌；设置后所有 API 和手机页面均需认证"),
 
   skillsRoot: z
     .string()
-    .default("")
+    .default(CONFIG_DEFAULTS.skillsRoot)
     .description("技能根目录（留空则用 ~/.dsh/skills）；账本、草稿、遥测都放这里"),
 
   mode: z
     .union(["draft", "apply"])
-    .default("draft")
+    .default(CONFIG_DEFAULTS.mode)
     .description("draft=只写 .staging/ 等人工审阅（推荐）；apply=通过闸门后直接落盘"),
 
-  minTurnsBetween: z.number().default(1).description("两次复盘之间至少间隔多少个回合"),
-  minMinutesBetween: z.number().default(2).description("两次复盘之间至少间隔多少分钟"),
+  minTurnsBetween: z.number().default(CONFIG_DEFAULTS.minTurnsBetween).description("两次复盘之间至少间隔多少个回合"),
+  minMinutesBetween: z.number().default(CONFIG_DEFAULTS.minMinutesBetween).description("两次复盘之间至少间隔多少分钟"),
 
-  maxMessages: z.number().default(24).description("快照保留的最近消息条数"),
-  maxChars: z.number().default(24000).description("快照总字符上限"),
+  maxMessages: z.number().default(CONFIG_DEFAULTS.maxMessages).description("快照保留的最近消息条数"),
+  maxChars: z.number().default(CONFIG_DEFAULTS.maxChars).description("快照总字符上限"),
 
-  reviewTimeoutSeconds: z.number().default(180).description("单次复盘超时（秒）"),
+  reviewTimeoutSeconds: z.number().default(CONFIG_DEFAULTS.reviewTimeoutSeconds).description("单次复盘超时（秒）"),
 
   reviewModel: z
     .object({
-      provider: z.string().default(""),
-      model: z.string().default(""),
-      reasoningEffort: z.string().default(""),
+      provider: z.string().default(CONFIG_DEFAULTS.reviewModel.provider),
+      model: z.string().default(CONFIG_DEFAULTS.reviewModel.model),
+      reasoningEffort: z.string().default(CONFIG_DEFAULTS.reviewModel.reasoningEffort),
     })
-    .default({ provider: "", model: "", reasoningEffort: "" })
+    .default({ ...CONFIG_DEFAULTS.reviewModel })
     .description("复盘专用模型；留空继承当前会话模型，也可指定更便宜的辅助模型"),
 
-  curatorEnabled: z.boolean().default(true).description("是否启用技能生命周期维护（active/stale/archived）"),
-  consolidate: z.boolean().default(false).description("是否启用 LLM 建伞合并（把多个窄技能合并成类级别伞技能）"),
-  consolidateDryRun: z.boolean().default(true).description("合并时只分析不执行（默认 true，确认无误后再关掉）"),
-  staleAfterDays: z.number().default(14).description("多少天未使用标记为 stale"),
-  archiveAfterDays: z.number().default(30).description("多少天未使用归档（永不删除）"),
+  curatorEnabled: z.boolean().default(CONFIG_DEFAULTS.curatorEnabled).description("是否启用技能生命周期维护（active/stale/archived）"),
+  consolidate: z.boolean().default(CONFIG_DEFAULTS.consolidate).description("是否启用 LLM 建伞合并（把多个窄技能合并成类级别伞技能）"),
+  consolidateDryRun: z.boolean().default(CONFIG_DEFAULTS.consolidateDryRun).description("合并时只分析不执行（默认 true，确认无误后再关掉）"),
+  staleAfterDays: z.number().default(CONFIG_DEFAULTS.staleAfterDays).description("多少天未使用标记为 stale"),
+  archiveAfterDays: z.number().default(CONFIG_DEFAULTS.archiveAfterDays).description("多少天未使用归档（永不删除）"),
 });
-
-function resolveSkillsRoot(config) {
-  if (config.skillsRoot && config.skillsRoot.trim()) return path.resolve(config.skillsRoot.trim());
-  const dshHome = process.env.DSH_HOME || path.join(os.homedir(), ".dsh");
-  return path.join(dshHome, "skills");
-}
-
-/** 从 DSH state 目录读回 UI 保存过的配置（兼容更名前的文件名）。 */
-function loadPersistedSettings(config) {
-  try {
-    const stateDir = path.join(process.env.DSH_HOME || path.join(os.homedir(), ".dsh"), "state");
-    const file = [
-      path.join(stateDir, "dsh-evolution-settings.json"),
-      path.join(stateDir, "skill-evolution-settings.json"),
-    ].find((candidate) => fs.existsSync(candidate));
-    if (!file) return;
-    const saved = JSON.parse(fs.readFileSync(file, "utf8"));
-    if (!saved || typeof saved !== "object") return;
-    for (const key of [
-      "enabled",
-      "httpEnabled",
-      "httpHost",
-      "httpPort",
-      "httpToken",
-      "mode",
-      "minTurnsBetween",
-      "minMinutesBetween",
-      "maxMessages",
-      "maxChars",
-      "reviewTimeoutSeconds",
-      "curatorEnabled",
-      "consolidate",
-      "consolidateDryRun",
-      "staleAfterDays",
-      "archiveAfterDays",
-    ]) {
-      if (saved[key] !== undefined) config[key] = saved[key];
-    }
-    if (saved.reviewModel && typeof saved.reviewModel === "object") {
-      config.reviewModel = { ...config.reviewModel, ...saved.reviewModel };
-    }
-  } catch {
-    /* 损坏的配置文件忽略 */
-  }
-}
 
 /** 从 live Session 读取持久化的相关事件（当内存缓冲为空时兜底）。 */
 function extractSessionEvents(session) {
@@ -136,11 +98,10 @@ function extractSessionEvents(session) {
   return out;
 }
 
-
 function writeLastReviewState(skillsRoot, data) {
   try {
     fs.mkdirSync(skillsRoot, { recursive: true });
-    const file = path.join(skillsRoot, ".last_review.json");
+    const file = path.join(skillsRoot, LAST_REVIEW_FILENAME);
     let prev = null;
     try {
       prev = JSON.parse(fs.readFileSync(file, "utf8"));
@@ -170,22 +131,14 @@ function collectTurnEvents(events, session) {
 
 export function apply(ctx, rawConfig = {}) {
   const config = { ...Config(rawConfig) };
-  loadPersistedSettings(config);
-
-  // 与 /dsh-evolution 路由同一套命名：DSH_EVOLUTION_* 环境变量覆盖配置。
-  if (process.env.DSH_EVOLUTION_SKILLS_ROOT) config.skillsRoot = process.env.DSH_EVOLUTION_SKILLS_ROOT;
-  if (process.env.DSH_EVOLUTION_HOST) config.httpHost = process.env.DSH_EVOLUTION_HOST;
-  if (process.env.DSH_EVOLUTION_TOKEN) config.httpToken = process.env.DSH_EVOLUTION_TOKEN;
-  if (process.env.DSH_EVOLUTION_PORT) {
-    const port = Number(process.env.DSH_EVOLUTION_PORT);
-    if (Number.isInteger(port) && port >= 0 && port <= 65535) config.httpPort = port;
-  }
+  loadPersistedConfig(config);
+  applyEnvOverrides(config);
 
   const skillsRoot = resolveSkillsRoot(config);
   const throttle = new Throttle({
     minTurnsBetween: config.minTurnsBetween,
     minMinutesBetween: config.minMinutesBetween,
-    persistPath: path.join(skillsRoot, ".throttle.json"),
+    persistPath: path.join(skillsRoot, THROTTLE_FILENAME),
   });
 
   /** 每个会话的事件缓冲：sessionId -> events[] */
@@ -734,44 +687,11 @@ export function apply(ctx, rawConfig = {}) {
   // ---- 5. HTTP API（供 UI 读取真实数据）----
   const saveConfig = (patch) => {
     if (!patch || typeof patch !== "object") return;
-    for (const key of [
-      "enabled",
-      "httpEnabled",
-      "httpHost",
-      "httpPort",
-      "httpToken",
-      "mode",
-      "minTurnsBetween",
-      "minMinutesBetween",
-      "maxMessages",
-      "maxChars",
-      "reviewTimeoutSeconds",
-      "curatorEnabled",
-      "consolidate",
-      "consolidateDryRun",
-      "staleAfterDays",
-      "archiveAfterDays",
-    ]) {
-      if (patch[key] !== undefined) config[key] = patch[key];
-    }
-    if (patch.reviewModel && typeof patch.reviewModel === "object") {
-      config.reviewModel = { ...config.reviewModel, ...patch.reviewModel };
-    }
+    savePersistedConfig(config, patch, { logger: ctx.logger });
     throttle.updateLimits?.({
       minTurnsBetween: config.minTurnsBetween,
       minMinutesBetween: config.minMinutesBetween,
     });
-    try {
-      const stateDir = path.join(process.env.DSH_HOME || path.join(os.homedir(), ".dsh"), "state");
-      fs.mkdirSync(stateDir, { recursive: true });
-      fs.writeFileSync(
-        path.join(stateDir, "dsh-evolution-settings.json"),
-        JSON.stringify(config, null, 2),
-        "utf8",
-      );
-    } catch (error) {
-      ctx.logger?.warn?.(`[dsh-evolution] failed to persist settings: ${error?.message ?? error}`);
-    }
   };
 
   const runPromptFork = async (prompt) => {

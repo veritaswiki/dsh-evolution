@@ -128,3 +128,47 @@ test("consolidation.applyCuratorOps and applier.applySynthesis refuse symlink wr
   assert.equal(rApply.ok, false);
   assert.match(rApply.errors[0], /symbolic link/);
 });
+
+test("config SSOT validates patches, applies env overrides, migrates legacy settings, and redacts httpToken", async (t) => {
+  const cfg = await import("../lib/config.js");
+
+  assert.equal(cfg.isLoopbackHost("127.0.0.1"), true);
+  assert.equal(cfg.isLoopbackHost("localhost"), true);
+  assert.equal(cfg.isLoopbackHost("::1"), true);
+  assert.equal(cfg.isLoopbackHost("0.0.0.0"), false);
+
+  assert.equal(cfg.validateConfigPatch({ httpPort: "not-a-num" }, cfg.CONFIG_DEFAULTS).ok, false);
+  assert.equal(cfg.validateConfigPatch({ mode: "bogus" }, cfg.CONFIG_DEFAULTS).ok, false);
+  assert.equal(cfg.validateConfigPatch({ httpHost: "0.0.0.0" }, { httpHost: "127.0.0.1", httpToken: "" }).ok, false);
+  const okPatch = cfg.validateConfigPatch(
+    { httpHost: " 0.0.0.0 ", httpToken: " secret ", httpPort: "18899", mode: "apply" },
+    cfg.CONFIG_DEFAULTS,
+  );
+  assert.equal(okPatch.ok, true);
+  assert.equal(okPatch.patch.httpHost, "0.0.0.0");
+  assert.equal(okPatch.patch.httpToken, "secret");
+  assert.equal(okPatch.patch.httpPort, 18899);
+
+  // Legacy settings file fallback
+  const dshHome = await mkTmp(t, "dsh-home-");
+  const stateDir = path.join(dshHome, "state");
+  await fs.mkdir(stateDir, { recursive: true });
+  await fs.writeFile(
+    path.join(stateDir, cfg.LEGACY_SETTINGS_FILENAME),
+    JSON.stringify({ enabled: true, minTurnsBetween: 4, reviewModel: { model: "deepseek-chat" } }),
+  );
+  const loaded = { ...cfg.CONFIG_DEFAULTS };
+  assert.equal(cfg.loadPersistedConfig(loaded, { DSH_HOME: dshHome }), true);
+  assert.equal(loaded.enabled, true);
+  assert.equal(loaded.minTurnsBetween, 4);
+  assert.equal(loaded.reviewModel.model, "deepseek-chat");
+
+  // Env overrides & public config redaction
+  cfg.applyEnvOverrides(loaded, { DSH_EVOLUTION_TOKEN: "top-secret", DSH_EVOLUTION_PORT: "19001" });
+  assert.equal(loaded.httpToken, "top-secret");
+  assert.equal(loaded.httpPort, 19001);
+  const pub = cfg.toPublicConfig(loaded, "/tmp/skills");
+  assert.equal(pub.httpTokenSet, true);
+  assert.equal("httpToken" in pub, false);
+});
+

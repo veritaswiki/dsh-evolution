@@ -254,8 +254,13 @@ test('client workbench/settings render while disabled and forward query tokens',
   for (const cleanup of timers) cleanup();
 });
 
-test('release metadata/defaults and both HTTP persistence whitelists match the review', async () => {
-  const [index, patch, pkgText] = await Promise.all([read('index.js'), read('cordis.patch.yml'), read('package.json')]);
+test('release metadata/defaults and canonical HTTP persistence whitelist match the review', async (t) => {
+  const [index, patch, pkgText, cfgMod] = await Promise.all([
+    read('index.js'),
+    read('cordis.patch.yml'),
+    read('package.json'),
+    import('../lib/config.js'),
+  ]);
   const pkg = JSON.parse(pkgText);
   assert.equal(pkg.version, '0.2.0');
   assert.equal(pkg.name, '@veritaswiki/dsh-evolution');
@@ -263,12 +268,24 @@ test('release metadata/defaults and both HTTP persistence whitelists match the r
   assert.ok(pkg.peerDependencies['@deepseek-ai/schemastery']);
   assert.ok(pkg.dsh.bundle.patch);
   assert.match(index, /enabled: z\.boolean\(\)\.default\(false\)/);
+  assert.equal(cfgMod.CONFIG_DEFAULTS.enabled, false);
   assert.match(patch, /enabled: false/);
   assert.doesNotMatch(patch, /id: tool-skill|catalogDescriptionMaxLength/);
   for (const key of ['httpEnabled', 'httpHost', 'httpPort', 'httpToken']) {
-    assert.equal(index.split(`"${key}"`).length - 1, 2, `${key} is in load and save whitelists`);
+    assert.ok(cfgMod.PERSISTED_CONFIG_KEYS.includes(key), `${key} is in canonical PERSISTED_CONFIG_KEYS`);
     assert.match(patch, new RegExp(`${key}:`));
   }
+  const tmpHome = await fs.mkdtemp(path.join(os.tmpdir(), 'dsh-cfg-roundtrip-'));
+  t.after(() => fs.rm(tmpHome, { recursive: true, force: true }));
+  const env = { DSH_HOME: tmpHome };
+  const saved = { ...cfgMod.CONFIG_DEFAULTS };
+  cfgMod.savePersistedConfig(saved, { httpEnabled: false, httpHost: '0.0.0.0', httpPort: 19991, httpToken: 'tok-123' }, { env });
+  const loaded = { ...cfgMod.CONFIG_DEFAULTS };
+  assert.equal(cfgMod.loadPersistedConfig(loaded, env), true);
+  assert.equal(loaded.httpEnabled, false);
+  assert.equal(loaded.httpHost, '0.0.0.0');
+  assert.equal(loaded.httpPort, 19991);
+  assert.equal(loaded.httpToken, 'tok-123');
   assert.match(index, /if \(!config\.enabled \|\| !config\.curatorEnabled\) return;/);
 });
 
