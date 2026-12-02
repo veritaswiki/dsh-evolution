@@ -1,0 +1,818 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-lang="zh">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>DSH 进化 — 闭环技能自进化 | dsh-evolution</title>
+  <meta name="description" content="DSH 进化（dsh-evolution）：回合后只读复盘、四道代码级闸门、SHA-256 账本回滚、Tidy 分组审阅与桌面/手机 PWA。">
+  <meta name="keywords" content="DSH, DeepSeek Harness, dsh-plugin, skill, self-evolution, 技能自进化, PWA">
+  <meta name="author" content="veritaswiki">
+  <meta name="theme-color" content="#6d5efc">
+  <link rel="canonical" href="https://veritaswiki.github.io/dsh-evolution/">
+  <link rel="alternate" hreflang="zh-CN" href="https://veritaswiki.github.io/dsh-evolution/">
+  <link rel="alternate" hreflang="en" href="https://veritaswiki.github.io/dsh-evolution/?lang=en">
+  <link rel="alternate" hreflang="x-default" href="https://veritaswiki.github.io/dsh-evolution/">
+  <link rel="icon" href="./assets/icon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="./assets/icon-180.png">
+  <link rel="stylesheet" href="./styles.css">
+
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="DSH 进化 (dsh-evolution)">
+  <meta property="og:title" content="DSH 进化 — 闭环技能自进化">
+  <meta property="og:description" content="回合后只读复盘、四道代码级闸门、SHA-256 账本回滚、Tidy 分组审阅与桌面/手机 PWA。">
+  <meta property="og:url" content="https://veritaswiki.github.io/dsh-evolution/">
+  <meta property="og:image" content="https://veritaswiki.github.io/dsh-evolution/assets/screenshots/workbench.png">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="DSH 进化 — 闭环技能自进化">
+  <meta name="twitter:description" content="回合后只读复盘、四道代码级闸门、SHA-256 账本回滚、Tidy 分组审阅与桌面/手机 PWA。">
+  <meta name="twitter:image" content="https://veritaswiki.github.io/dsh-evolution/assets/screenshots/workbench.png">
+
+  <script>
+    (function () {
+      try {
+        var params = new URLSearchParams(location.search);
+        var lang = params.get('lang');
+        if (lang !== 'zh' && lang !== 'en') {
+          var saved = localStorage.getItem('dsh-evo-lang');
+          lang = saved === 'zh' || saved === 'en'
+            ? saved
+            : ((navigator.language || 'zh').toLowerCase().indexOf('en') === 0 ? 'en' : 'zh');
+        }
+        document.documentElement.dataset.lang = lang;
+        document.documentElement.lang = lang === 'en' ? 'en' : 'zh-CN';
+        if (lang === 'en') {
+          document.title = 'DSH Evolution — closed-loop skill evolution | dsh-evolution';
+          var desc = document.querySelector('meta[name="description"]');
+          if (desc) desc.setAttribute('content', 'DSH Evolution (dsh-evolution): read-only post-turn review, four code-level gates, SHA-256 ledger rollback, Tidy review, and a desktop/mobile PWA for DeepSeek Harness.');
+        }
+      } catch (error) {}
+    })();
+  </script>
+
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@type": "SoftwareApplication",
+    "name": "DSH 进化 (dsh-evolution)",
+    "applicationCategory": "DeveloperApplication",
+    "operatingSystem": "macOS, Linux",
+    "softwareVersion": "0.2.0",
+    "license": "https://opensource.org/licenses/MIT",
+    "url": "https://github.com/veritaswiki/dsh-evolution",
+    "downloadUrl": "https://github.com/veritaswiki/dsh-evolution/releases/tag/v0.2.0",
+    "description": "Closed-loop skill self-evolution for DeepSeek Harness: post-turn review, four code-level gates, SHA-256 ledger rollback, Tidy review, and a desktop/mobile PWA.",
+    "offers": { "@type": "Offer", "price": "0", "priceCurrency": "USD" }
+  }
+  </script>
+</head>
+<body>
+  <a class="skip-link" href="#main" data-en="Skip to content">跳到正文</a>
+
+  <svg xmlns="http://www.w3.org/2000/svg" class="svg-sprite" aria-hidden="true" focusable="false">
+    <symbol id="i-loop" viewBox="0 0 24 24"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><path d="M21 3v6h-6"/></symbol>
+    <symbol id="i-eye" viewBox="0 0 24 24"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/></symbol>
+    <symbol id="i-file" viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8Z"/><path d="M14 2v6h6"/><path d="M8 13h8"/><path d="M8 17h5"/></symbol>
+    <symbol id="i-shield" viewBox="0 0 24 24"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10Z"/><path d="m9 12 2 2 4-4"/></symbol>
+    <symbol id="i-ledger" viewBox="0 0 24 24"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2Z"/><path d="M8 7h8"/><path d="M8 11h5"/></symbol>
+    <symbol id="i-layers" viewBox="0 0 24 24"><path d="m12 2 9 5-9 5-9-5 9-5Z"/><path d="m3 12 9 5 9-5"/><path d="m3 17 9 5 9-5"/></symbol>
+    <symbol id="i-sparkles" viewBox="0 0 24 24"><path d="m12 3 1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9L12 3Z"/><path d="M5 3v4"/><path d="M3 5h4"/><path d="M19 17v4"/><path d="M17 19h4"/></symbol>
+    <symbol id="i-undo" viewBox="0 0 24 24"><path d="M9 14 4 9l5-5"/><path d="M4 9h10a6 6 0 0 1 0 12h-3"/></symbol>
+    <symbol id="i-toggle" viewBox="0 0 24 24"><rect x="2" y="6" width="20" height="12" rx="6"/><circle cx="8" cy="12" r="3"/></symbol>
+    <symbol id="i-terminal" viewBox="0 0 24 24"><path d="m4 17 6-6-6-6"/><path d="M12 19h8"/></symbol>
+    <symbol id="i-download" viewBox="0 0 24 24"><path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M5 21h14"/></symbol>
+    <symbol id="i-package" viewBox="0 0 24 24"><path d="m12 2 9 5v10l-9 5-9-5V7l9-5Z"/><path d="m3 7 9 5 9-5"/><path d="M12 12v10"/></symbol>
+    <symbol id="i-code" viewBox="0 0 24 24"><path d="m16 18 6-6-6-6"/><path d="m8 6-6 6 6 6"/></symbol>
+    <symbol id="i-arrow" viewBox="0 0 24 24"><path d="M5 12h14"/><path d="m13 6 6 6-6 6"/></symbol>
+    <symbol id="i-check" viewBox="0 0 24 24"><path d="m5 12 4 4L19 6"/></symbol>
+    <symbol id="i-alert" viewBox="0 0 24 24"><path d="M12 9v4"/><path d="M12 17h.01"/><path d="M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0Z"/></symbol>
+    <symbol id="i-copy" viewBox="0 0 24 24"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></symbol>
+    <symbol id="i-globe" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M2 12h20"/><path d="M12 2a15 15 0 0 1 0 20 15 15 0 0 1 0-20Z"/></symbol>
+    <symbol id="i-menu" viewBox="0 0 24 24"><path d="M4 6h16"/><path d="M4 12h16"/><path d="M4 18h16"/></symbol>
+    <symbol id="i-monitor" viewBox="0 0 24 24"><rect x="2" y="3" width="20" height="14" rx="2"/><path d="M8 21h8"/><path d="M12 17v4"/></symbol>
+    <symbol id="i-phone" viewBox="0 0 24 24"><rect x="6" y="2" width="12" height="20" rx="2"/><path d="M11 18h2"/></symbol>
+    <symbol id="i-lock" viewBox="0 0 24 24"><rect x="4" y="10" width="16" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></symbol>
+    <symbol id="i-branch" viewBox="0 0 24 24"><circle cx="6" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><path d="M6 9v6"/><path d="M18 6a3 3 0 0 1-3 3h-3"/><circle cx="18" cy="6" r="3"/></symbol>
+  </svg>
+
+  <header class="site-header">
+    <div class="container header-inner">
+      <a class="brand" href="#top" aria-label="DSH 进化">
+        <img src="./assets/icon.svg" alt="" width="30" height="30">
+        <span data-en="DSH Evolution">DSH 进化</span>
+      </a>
+
+      <button class="nav-toggle" type="button" aria-controls="site-nav" aria-expanded="false" data-en-aria-label="Open menu" aria-label="打开菜单">
+        <svg aria-hidden="true"><use href="#i-menu"></use></svg>
+      </button>
+
+      <nav class="site-nav" id="site-nav" aria-label="主导航" data-en-aria-label="Main navigation">
+        <a href="#why" data-en="Why">为什么</a>
+        <a href="#features" data-en="Features">能力</a>
+        <a href="#languages" data-en="Languages &amp; platforms">语言与平台</a>
+        <a href="#how" data-en="How it works">工作原理</a>
+        <a href="#install" data-en="Install">安装</a>
+        <a href="#faq" data-en="FAQ">FAQ</a>
+      </nav>
+
+      <div class="header-actions">
+        <div class="lang-switch" role="group" aria-label="Language / 语言">
+          <a href="?lang=zh" data-set-lang="zh" aria-pressed="true">中文</a>
+          <a href="?lang=en" data-set-lang="en" aria-pressed="false">EN</a>
+        </div>
+        <a class="btn btn-ghost btn-sm" href="https://github.com/veritaswiki/dsh-evolution" target="_blank" rel="noopener">
+          GitHub
+          <svg aria-hidden="true"><use href="#i-arrow"></use></svg>
+        </a>
+      </div>
+    </div>
+  </header>
+
+  <div class="nav-backdrop" aria-hidden="true" hidden></div>
+
+  <main id="main">
+    <!-- HERO -->
+    <section class="hero" id="top">
+      <div class="container hero-grid">
+        <div class="lang-panel" data-lang-panel="zh" lang="zh-CN">
+          <div class="eyebrow"><span class="dot"></span> DSH 插件 · 闭环技能自进化</div>
+          <h1>让技能库从每次对话里，<span class="grad">长出可复用的经验。</span></h1>
+          <p class="lead">DSH 进化在回合结束后只读复盘，把可复用流程蒸馏成技能草稿，过四道代码级闸门，再由你决定是否采纳。全程记账，单条可回滚。</p>
+          <div class="cta-row">
+            <a class="btn btn-primary" href="#install">从 GitHub 安装 <svg aria-hidden="true"><use href="#i-arrow"></use></svg></a>
+            <a class="btn btn-secondary" href="https://github.com/veritaswiki/dsh-evolution/blob/main/README.md" target="_blank" rel="noopener">阅读中文文档</a>
+          </div>
+          <div class="hero-meta">
+            <span class="pill pill-accent">v0.2.0</span>
+            <span class="pill">MIT</span>
+            <span class="pill">Node ≥ 20.11</span>
+            <span class="pill">DSH 0.2.2-rc.1 → 0.3.0</span>
+          </div>
+          <div class="install-mini">
+            <code>dsh plugin --profile web add github:veritaswiki/dsh-evolution</code>
+            <button class="copy-btn" type="button" data-copy="dsh plugin --profile web add github:veritaswiki/dsh-evolution" data-copy-label-zh="复制安装命令" data-copy-label-en="Copy install command" aria-label="复制安装命令"><svg aria-hidden="true"><use href="#i-copy"></use></svg></button>
+          </div>
+        </div>
+
+        <div class="lang-panel" data-lang-panel="en" lang="en">
+          <div class="eyebrow"><span class="dot"></span> DSH plugin · closed-loop skill evolution</div>
+          <h1>Let your skill library <span class="grad">grow from every conversation.</span></h1>
+          <p class="lead">DSH Evolution reviews each turn read-only, distills reusable procedures into skill drafts, runs four code-level gates, and lets you decide what lands. Every change is ledgered and individually reversible.</p>
+          <div class="cta-row">
+            <a class="btn btn-primary" href="#install">Install from GitHub <svg aria-hidden="true"><use href="#i-arrow"></use></svg></a>
+            <a class="btn btn-secondary" href="https://github.com/veritaswiki/dsh-evolution/blob/main/README.en.md" target="_blank" rel="noopener">Read the English docs</a>
+          </div>
+          <div class="hero-meta">
+            <span class="pill pill-accent">v0.2.0</span>
+            <span class="pill">MIT</span>
+            <span class="pill">Node ≥ 20.11</span>
+            <span class="pill">DSH 0.2.2-rc.1 → 0.3.0</span>
+          </div>
+          <div class="install-mini">
+            <code>dsh plugin --profile web add github:veritaswiki/dsh-evolution</code>
+            <button class="copy-btn" type="button" data-copy="dsh plugin --profile web add github:veritaswiki/dsh-evolution" data-copy-label-zh="复制安装命令" data-copy-label-en="Copy install command" aria-label="Copy install command"><svg aria-hidden="true"><use href="#i-copy"></use></svg></button>
+          </div>
+        </div>
+
+        <div class="hero-visual" aria-hidden="true">
+          <div class="browser-frame">
+            <div class="browser-bar">
+              <span class="browser-dot"></span><span class="browser-dot"></span><span class="browser-dot"></span>
+              <span class="browser-url">dsh-evolution / workbench</span>
+            </div>
+            <img src="./assets/screenshots/workbench.png" alt="" width="1000" height="900" fetchpriority="high">
+          </div>
+          <div class="phone-frame">
+            <img src="./assets/screenshots/mobile.png" alt="" width="780" height="1688">
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <div class="stats" aria-label="项目状态 / Project status">
+      <div class="container stats-grid">
+        <div><strong>189</strong><span data-en="tests passing">测试通过</span></div>
+        <div><strong>41/41</strong><span data-en="Hermes parity">Hermes 能力对齐</span></div>
+        <div><strong>12/12</strong><span data-en="architecture gates">架构门禁</span></div>
+        <div><strong>0</strong><span data-en="sanitize hits">脱敏命中</span></div>
+      </div>
+    </div>
+
+    <!-- WHY -->
+    <section class="section" id="why">
+      <div class="container">
+        <div class="lang-panel" data-lang-panel="zh" lang="zh-CN">
+          <div class="section-head">
+            <div class="eyebrow">为什么需要它</div>
+            <h2>技能会用，但不会长。</h2>
+            <p>DSH 内置的 <code>skill</code> 工具能加载技能，却不能把新经验写回去。手动整理成 <code>SKILL.md</code> 既慢，又容易夹带一次性信息；改错了还很难回退。DSH 进化把这段空白做成一条可审计的闭环。</p>
+          </div>
+
+          <div class="compare">
+            <div class="compare-card">
+              <h3>DSH 内置 <code>skill</code></h3>
+              <ul>
+                <li class="yes"><span class="mark" aria-hidden="true">✓</span>加载 / 使用技能</li>
+                <li class="no"><span class="mark" aria-hidden="true">—</span>回合后自动复盘</li>
+                <li class="no"><span class="mark" aria-hidden="true">—</span>把经验写回技能库</li>
+                <li class="no"><span class="mark" aria-hidden="true">—</span>防止误改用户技能</li>
+                <li class="no"><span class="mark" aria-hidden="true">—</span>变更可追溯 / 可回滚</li>
+                <li class="no"><span class="mark" aria-hidden="true">—</span>桌面 + 手机审阅</li>
+              </ul>
+            </div>
+            <div class="compare-card accent">
+              <h3>DSH 进化 <span class="tag">loop</span></h3>
+              <ul>
+                <li class="yes"><span class="mark" aria-hidden="true">✓</span>加载 / 使用技能，保持不变</li>
+                <li class="yes"><span class="mark" aria-hidden="true">✓</span>识别纠错、新技巧、技能失效</li>
+                <li class="yes"><span class="mark" aria-hidden="true">✓</span>草稿 → 闸门 → 人工采纳</li>
+                <li class="yes"><span class="mark" aria-hidden="true">✓</span>只改写 <code>createdBy: agent</code> 的技能</li>
+                <li class="yes"><span class="mark" aria-hidden="true">✓</span>JSONL 账本 + SHA-256 单条回滚</li>
+                <li class="yes"><span class="mark" aria-hidden="true">✓</span>桌面工作台 + 可安装 PWA</li>
+              </ul>
+            </div>
+          </div>
+
+          <div class="principles">
+            <div class="principle"><strong>人类在环</strong><span>默认只产草稿，采纳由你决定</span></div>
+            <div class="principle"><strong>本地优先</strong><span>技能、账本、备份都留在本机</span></div>
+            <div class="principle"><strong>失败关闭</strong><span>回滚前先捕获，捕获失败就拒绝</span></div>
+            <div class="principle"><strong>可逆</strong><span>驳回进归档，不物理删除</span></div>
+          </div>
+        </div>
+
+        <div class="lang-panel" data-lang-panel="en" lang="en">
+          <div class="section-head">
+            <div class="eyebrow">Why it exists</div>
+            <h2>Skills get used. They rarely grow.</h2>
+            <p>DSH's built-in <code>skill</code> tool can load skills, but it cannot write new experience back. Hand-writing a <code>SKILL.md</code> is slow, easy to pollute with one-off details, and hard to undo. DSH Evolution turns that gap into an auditable loop.</p>
+          </div>
+
+          <div class="compare">
+            <div class="compare-card">
+              <h3>DSH built-in <code>skill</code></h3>
+              <ul>
+                <li class="yes"><span class="mark" aria-hidden="true">✓</span>Load / use skills</li>
+                <li class="no"><span class="mark" aria-hidden="true">—</span>Post-turn review</li>
+                <li class="no"><span class="mark" aria-hidden="true">—</span>Write experience back</li>
+                <li class="no"><span class="mark" aria-hidden="true">—</span>Protect user-authored skills</li>
+                <li class="no"><span class="mark" aria-hidden="true">—</span>Traceable / reversible changes</li>
+                <li class="no"><span class="mark" aria-hidden="true">—</span>Desktop + phone review</li>
+              </ul>
+            </div>
+            <div class="compare-card accent">
+              <h3>DSH Evolution <span class="tag">loop</span></h3>
+              <ul>
+                <li class="yes"><span class="mark" aria-hidden="true">✓</span>Load / use skills, unchanged</li>
+                <li class="yes"><span class="mark" aria-hidden="true">✓</span>Detects corrections, new techniques, stale skills</li>
+                <li class="yes"><span class="mark" aria-hidden="true">✓</span>Draft → gates → human approval</li>
+                <li class="yes"><span class="mark" aria-hidden="true">✓</span>Only rewrites <code>createdBy: agent</code> skills</li>
+                <li class="yes"><span class="mark" aria-hidden="true">✓</span>JSONL ledger + SHA-256 single-entry rollback</li>
+                <li class="yes"><span class="mark" aria-hidden="true">✓</span>Desktop workbench + installable PWA</li>
+              </ul>
+            </div>
+          </div>
+
+          <div class="principles">
+            <div class="principle"><strong>Human-in-the-loop</strong><span>Drafts by default; you decide what lands</span></div>
+            <div class="principle"><strong>Local-first</strong><span>Skills, ledger, and backups stay on your machine</span></div>
+            <div class="principle"><strong>Fail-closed</strong><span>Capture first; refuse the rollback if capture fails</span></div>
+            <div class="principle"><strong>Reversible</strong><span>Rejection archives; nothing is physically deleted</span></div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- FEATURES -->
+    <section class="section section-alt" id="features">
+      <div class="container">
+        <div class="lang-panel" data-lang-panel="zh" lang="zh-CN">
+          <div class="section-head">
+            <div class="eyebrow">核心能力</div>
+            <h2>一条闭环，九个可验证的环节。</h2>
+            <p>从采集、复盘、蒸馏到闸门、审阅、落盘和回滚，每一步都有明确边界；没有黑盒写入，也没有不可逆的自动修改。</p>
+          </div>
+          <div class="card-grid">
+            <article class="card"><div class="icon"><svg aria-hidden="true"><use href="#i-loop"></use></svg></div><h3>回合后自动复盘</h3><p>监听 <code>turn/end</code> 与 <code>session/flush</code>，识别纠错、新技巧、技能失效三类信号；回合与分钟双重节流，快照有界。</p></article>
+            <article class="card"><div class="icon"><svg aria-hidden="true"><use href="#i-eye"></use></svg></div><h3>复盘只读</h3><p>跑在宿主 subagent fork 或 OpenAI-compatible 端点；两条通道都不写文件，写入只发生在闸门之后。</p></article>
+            <article class="card"><div class="icon"><svg aria-hidden="true"><use href="#i-file"></use></svg></div><h3>默认只产草稿</h3><p><code>mode: draft</code> 只写 <code>.staging/</code>，正式技能库零改动；采纳后由 <code>promote</code> 落盘并触发热更新。</p></article>
+            <article class="card"><div class="icon"><svg aria-hidden="true"><use href="#i-shield"></use></svg></div><h3>四道代码级闸门</h3><p>命名、frontmatter、禁词、体积与路径；只放行可复用、可命名的经验，拒绝一次性产物与环境噪声。</p></article>
+            <article class="card"><div class="icon"><svg aria-hidden="true"><use href="#i-ledger"></use></svg></div><h3>SHA-256 账本与回滚</h3><p>每次创建、补丁、采纳、合并、归档都追加账本；文件内容按 SHA-256 去重，任何一条都能单独回滚。</p></article>
+            <article class="card"><div class="icon"><svg aria-hidden="true"><use href="#i-layers"></use></svg></div><h3>生命周期与建伞合并</h3><p><code>.usage.json</code> 驱动 <code>active → stale → archived</code>；零使用不归档、<code>pinned</code> 豁免；LLM 建伞合并默认只预览。</p></article>
+            <article class="card"><div class="icon"><svg aria-hidden="true"><use href="#i-sparkles"></use></svg></div><h3>Tidy 分组直出</h3><p>同名升级、同域同类、无效草稿自动分组；分组直接给出动作，只有严格同名且 agent 创建的锚点才自动升级。</p></article>
+            <article class="card"><div class="icon"><svg aria-hidden="true"><use href="#i-undo"></use></svg></div><h3>驳回可撤销</h3><p>驳回移入 <code>.archive/discarded-*</code> 并记账；提示里的撤销或账本里的恢复草稿都能把它拿回来。</p></article>
+            <article class="card"><div class="icon"><svg aria-hidden="true"><use href="#i-toggle"></use></svg></div><h3>未开启时原地引导</h3><p>概览直接说明它做什么、会发送多少上下文、草稿写在哪，再一键开启；不需要先跳设置页。</p></article>
+          </div>
+        </div>
+
+        <div class="lang-panel" data-lang-panel="en" lang="en">
+          <div class="section-head">
+            <div class="eyebrow">Core capabilities</div>
+            <h2>One loop, nine verifiable parts.</h2>
+            <p>From capture and review to distillation, gates, approval, writes, and rollback, every step has a clear boundary. No black-box writes, no irreversible automatic edits.</p>
+          </div>
+          <div class="card-grid">
+            <article class="card"><div class="icon"><svg aria-hidden="true"><use href="#i-loop"></use></svg></div><h3>Post-turn review</h3><p>Listens to <code>turn/end</code> and <code>session/flush</code>, detecting corrections, new techniques, and stale skills; dual turn/minute throttling and bounded snapshots.</p></article>
+            <article class="card"><div class="icon"><svg aria-hidden="true"><use href="#i-eye"></use></svg></div><h3>Read-only review</h3><p>Runs in a host subagent fork or an OpenAI-compatible endpoint. Neither channel writes files; writes happen only after the gates.</p></article>
+            <article class="card"><div class="icon"><svg aria-hidden="true"><use href="#i-file"></use></svg></div><h3>Drafts by default</h3><p><code>mode: draft</code> writes only to <code>.staging/</code>; the formal library is untouched. Promotion writes through and hot-reloads.</p></article>
+            <article class="card"><div class="icon"><svg aria-hidden="true"><use href="#i-shield"></use></svg></div><h3>Four code-level gates</h3><p>Naming, frontmatter, forbidden content, and size/paths. Only reusable, nameable lessons pass; one-off artifacts and environment noise are rejected.</p></article>
+            <article class="card"><div class="icon"><svg aria-hidden="true"><use href="#i-ledger"></use></svg></div><h3>SHA-256 ledger and rollback</h3><p>Every create, patch, promotion, consolidation, and archive appends to the ledger; blobs are content-addressed and individually reversible.</p></article>
+            <article class="card"><div class="icon"><svg aria-hidden="true"><use href="#i-layers"></use></svg></div><h3>Lifecycle and umbrella consolidation</h3><p><code>.usage.json</code> drives <code>active → stale → archived</code>; zero-use skills are kept, <code>pinned</code> skills are exempt, and LLM consolidation previews by default.</p></article>
+            <article class="card"><div class="icon"><svg aria-hidden="true"><use href="#i-sparkles"></use></svg></div><h3>Tidy groups, directly actionable</h3><p>Same-name upgrades, same-domain siblings, and invalid drafts are grouped with actions. Only strict same-name, agent-owned anchors upgrade automatically.</p></article>
+            <article class="card"><div class="icon"><svg aria-hidden="true"><use href="#i-undo"></use></svg></div><h3>Undoable rejection</h3><p>Rejection moves drafts to <code>.archive/discarded-*</code> and ledger it; Undo or Restore draft brings them back.</p></article>
+            <article class="card"><div class="icon"><svg aria-hidden="true"><use href="#i-toggle"></use></svg></div><h3>In-place onboarding</h3><p>The overview explains what runs, how much context is sent, and where drafts go, then enables in one click. No trip to a settings page first.</p></article>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- LANGUAGES -->
+    <section class="section" id="languages">
+      <div class="container">
+        <div class="lang-panel" data-lang-panel="zh" lang="zh-CN">
+          <div class="section-head">
+            <div class="eyebrow">语言、平台与运行环境</div>
+            <h2>把「支持哪些语言」拆开看。</h2>
+            <p>文档语言、界面语言和技能内容语言是三件不同的事。下面这张表把真实支持范围写清楚，避免把英文文档误当成英文 UI。</p>
+          </div>
+          <div class="table-wrap">
+            <table>
+              <thead><tr><th>维度</th><th>支持情况</th></tr></thead>
+              <tbody>
+                <tr><td>文档语言</td><td>简体中文（<code>README.md</code>）与英文（<code>README.en.md</code>），结构与配置表一一对应；<code>CHANGELOG.md</code>、<code>CONTRIBUTING.md</code>、<code>SECURITY.md</code> 目前为英文。</td></tr>
+                <tr><td>插件界面</td><td>简体中文。locale 文件覆盖插件名称、描述与页面 meta；<strong>完整英文 UI 尚未提供</strong>，英文支持目前限于文档、市场元数据与本站。</td></tr>
+                <tr><td>审阅简报</td><td>内置中文简报（适用场景、关键步骤、风险提示），技能正文可使用任意语言。</td></tr>
+                <tr><td>技能内容</td><td>与自然语言无关：中文、英文或其他语言的 <code>SKILL.md</code> 都可被加载、复盘与生成。</td></tr>
+                <tr><td>实现语言</td><td>JavaScript（ESM），无构建步骤；<code>vendor/hermes/</code> 是 Nous Research <code>hermes-agent</code> 的 Python 逐字副本，仅用于能力对齐与提示词保真审计。</td></tr>
+                <tr><td>运行时</td><td>Node.js ≥ 20.11；DSH <code>&gt;=0.2.2-rc.1 &lt;0.3.0</code>，<code>web</code> profile。</td></tr>
+                <tr><td>宿主平台</td><td>DSH Web 宿主所在平台；CI 在 Ubuntu 上运行，其他桌面平台未在仓库 CI 中覆盖。</td></tr>
+                <tr><td>客户端</td><td>桌面 Web 工作台；可安装的手机 PWA（iOS / Android 浏览器）；<code>/dsh-evolution/api/*</code> HTTP API。</td></tr>
+                <tr><td>复盘后端</td><td>宿主 subagent fork（默认，只读工具）或任意 OpenAI-compatible 端点（<code>DSH_EVOLUTION_BASE_URL</code>）。</td></tr>
+                <tr><td>存储</td><td>文件系统：<code>SKILL.md</code>、JSONL 账本、JSON 配置与遥测；无数据库、无外部服务。</td></tr>
+                <tr><td>分发</td><td>GitHub 仓库、GitHub Release tarball、源码目录；npm 包 <code>@veritaswiki/dsh-evolution</code> 已按 scoped 名称准备（截至 v0.2.0 尚未发布）。</td></tr>
+                <tr><td>市场元数据</td><td><code>package.json</code> 内置 <code>dsh.catalog</code>（category <code>workflow</code>、中英文 summary、capabilities）与 <code>dsh.compatibility</code>，仓库带 <code>dsh-plugin</code> topic。</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <div class="callout warning">
+            <div class="callout-icon"><svg aria-hidden="true"><use href="#i-alert"></use></svg></div>
+            <div><strong>界面语言现状：</strong>工作台与手机 PWA 是中文；<code>locale/en.json</code> 只覆盖插件名称、描述与页面 meta。完整英文 UI 是后续工作，欢迎在 GitHub 贡献。</div>
+          </div>
+        </div>
+
+        <div class="lang-panel" data-lang-panel="en" lang="en">
+          <div class="section-head">
+            <div class="eyebrow">Languages, platforms, and runtime</div>
+            <h2>“Language support” is several different things.</h2>
+            <p>Documentation language, UI language, and skill-content language are separate. This table states the real support matrix, so English docs are not mistaken for an English UI.</p>
+          </div>
+          <div class="table-wrap">
+            <table>
+              <thead><tr><th>Dimension</th><th>Support</th></tr></thead>
+              <tbody>
+                <tr><td>Documentation</td><td>Simplified Chinese (<code>README.md</code>) and English (<code>README.en.md</code>) with matching structure and configuration tables; <code>CHANGELOG.md</code>, <code>CONTRIBUTING.md</code>, and <code>SECURITY.md</code> are currently English-only.</td></tr>
+                <tr><td>Plugin UI</td><td>Simplified Chinese. Locale files cover the plugin name, description, and page meta; <strong>a full English UI is not available yet</strong>. English support is currently documentation, marketplace metadata, and this site.</td></tr>
+                <tr><td>Review briefing</td><td>Built-in Chinese briefing (when to use, key steps, risks); skill bodies may be written in any language.</td></tr>
+                <tr><td>Skill content</td><td>Language-agnostic: <code>SKILL.md</code> files in Chinese, English, or other languages can be loaded, reviewed, and generated.</td></tr>
+                <tr><td>Implementation</td><td>JavaScript (ESM), no build step. <code>vendor/hermes/</code> is a verbatim Python copy of Nous Research <code>hermes-agent</code>, used only for parity and prompt-fidelity audits.</td></tr>
+                <tr><td>Runtime</td><td>Node.js ≥ 20.11; DSH <code>&gt;=0.2.2-rc.1 &lt;0.3.0</code>, <code>web</code> profile.</td></tr>
+                <tr><td>Host platform</td><td>Wherever the DSH web host runs; CI runs on Ubuntu, other desktop platforms are not covered by this repository's CI.</td></tr>
+                <tr><td>Clients</td><td>Desktop web workbench; installable mobile PWA (iOS / Android browsers); <code>/dsh-evolution/api/*</code> HTTP API.</td></tr>
+                <tr><td>Review backend</td><td>Host subagent fork (default, read-only tools) or any OpenAI-compatible endpoint (<code>DSH_EVOLUTION_BASE_URL</code>).</td></tr>
+                <tr><td>Storage</td><td>Filesystem: <code>SKILL.md</code>, JSONL ledger, JSON config and telemetry; no database, no external service.</td></tr>
+                <tr><td>Distribution</td><td>GitHub repository, GitHub Release tarball, source directory; npm package <code>@veritaswiki/dsh-evolution</code> is prepared under a scoped name (not published as of v0.2.0).</td></tr>
+                <tr><td>Marketplace metadata</td><td><code>package.json</code> ships <code>dsh.catalog</code> (category <code>workflow</code>, EN/ZH summaries, capabilities) and <code>dsh.compatibility</code>; the repository carries the <code>dsh-plugin</code> topic.</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <div class="callout warning">
+            <div class="callout-icon"><svg aria-hidden="true"><use href="#i-alert"></use></svg></div>
+            <div><strong>UI language status:</strong> the workbench and mobile PWA are Chinese; <code>locale/en.json</code> covers only the plugin name, description, and page meta. A full English UI is future work, and contributions are welcome on GitHub.</div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- HOW -->
+    <section class="section section-alt" id="how">
+      <div class="container">
+        <div class="lang-panel" data-lang-panel="zh" lang="zh-CN">
+          <div class="section-head">
+            <div class="eyebrow">自进化闭环</div>
+            <h2>从回合到技能，一条可审计的闭环。</h2>
+            <p>复盘不写文件，闸门只做静态检查，写入由插件在闸门之后完成。每一步都有边界，每一次变更都有记录。</p>
+          </div>
+          <div class="pipeline" aria-label="闭环步骤">
+            <span>捕获</span><span class="arrow" aria-hidden="true">→</span>
+            <span>只读复盘</span><span class="arrow" aria-hidden="true">→</span>
+            <span>蒸馏</span><span class="arrow" aria-hidden="true">→</span>
+            <span>四道闸门</span><span class="arrow" aria-hidden="true">→</span>
+            <span>Tidy + 人工审阅</span><span class="arrow" aria-hidden="true">→</span>
+            <span>落盘 + 记账</span>
+          </div>
+          <div class="steps">
+            <article class="step"><span class="num">01</span><h3>捕获</h3><p><code>turn/end</code> / <code>session/flush</code>；剥离系统注入块；回合与分钟双重节流；快照有界（24 条 / 24000 字符）。</p></article>
+            <article class="step"><span class="num">02</span><h3>只读复盘</h3><p>宿主 subagent fork（<code>skill</code> / <code>glob</code> / <code>grep</code> / <code>read</code>）或 OpenAI-compatible 端点；新回合打断上一次复盘。</p></article>
+            <article class="step"><span class="num">03</span><h3>蒸馏</h3><p>结构化 JSON → <code>SKILL.md</code> 纯函数合成；草稿写入 <code>.staging/</code>，正式技能库零改动。</p></article>
+            <article class="step"><span class="num">04</span><h3>四道闸门</h3><p>命名、frontmatter、禁词、体积与路径；拒绝一次性产物、环境噪声和不可命名的经验。</p></article>
+            <article class="step"><span class="num">05</span><h3>Tidy + 人工审阅</h3><p>同名升级、同域同类、无效草稿分组；一键采纳、可选批示、驳回可撤销。</p></article>
+            <article class="step"><span class="num">06</span><h3>落盘 + 记账</h3><p><code>promote</code> 写入正式库并热更新；JSONL 账本 + SHA-256 blob；单条回滚，失败关闭。</p></article>
+          </div>
+          <div class="gates">
+            <div class="gate"><span class="gate-num">1</span><div><h3>命名</h3><p>非 kebab-case、超 64 字符、<code>fix-X</code> / <code>debug-Y</code> / PR 号 / 日期戳、裸库名。</p></div></div>
+            <div class="gate"><span class="gate-num">2</span><div><h3>Frontmatter</h3><p>缺 <code>description</code>；<code>description</code> 超 80 字符；<code>frontmatter.name</code> 与目标名不一致。</p></div></div>
+            <div class="gate"><span class="gate-num">3</span><div><h3>禁词扫描</h3><p>负面断言、环境失败（<code>command not found</code>）、一次性叙事。</p></div></div>
+            <div class="gate"><span class="gate-num">4</span><div><h3>体积与路径</h3><p>正文超 24000 字符；<code>add_reference</code> 不是 <code>references/&lt;topic&gt;.md</code> 或带日期戳。</p></div></div>
+          </div>
+          <div class="callout">
+            <div class="callout-icon"><svg aria-hidden="true"><use href="#i-ledger"></use></svg></div>
+            <div><strong>账本不是日志，而是回滚契约。</strong>每次变更追加 <code>.evolution_ledger.jsonl</code>；文件内容按 SHA-256 去重存进 <code>.evolution_backups/blobs/</code>；回滚前先做安全捕获，捕获失败就拒绝。</div>
+          </div>
+        </div>
+
+        <div class="lang-panel" data-lang-panel="en" lang="en">
+          <div class="section-head">
+            <div class="eyebrow">The evolution loop</div>
+            <h2>From a turn to a skill, in one auditable loop.</h2>
+            <p>Review never writes files. Gates are static checks. The plugin writes only after the gates, and every change is recorded.</p>
+          </div>
+          <div class="pipeline" aria-label="Loop steps">
+            <span>Capture</span><span class="arrow" aria-hidden="true">→</span>
+            <span>Read-only review</span><span class="arrow" aria-hidden="true">→</span>
+            <span>Distill</span><span class="arrow" aria-hidden="true">→</span>
+            <span>Four gates</span><span class="arrow" aria-hidden="true">→</span>
+            <span>Tidy + human review</span><span class="arrow" aria-hidden="true">→</span>
+            <span>Write + ledger</span>
+          </div>
+          <div class="steps">
+            <article class="step"><span class="num">01</span><h3>Capture</h3><p><code>turn/end</code> / <code>session/flush</code>; strip injected blocks; dual turn/minute throttling; bounded snapshots (24 messages / 24000 chars).</p></article>
+            <article class="step"><span class="num">02</span><h3>Read-only review</h3><p>Host subagent fork (<code>skill</code> / <code>glob</code> / <code>grep</code> / <code>read</code>) or an OpenAI-compatible endpoint; a new turn interrupts the previous review.</p></article>
+            <article class="step"><span class="num">03</span><h3>Distill</h3><p>Pure JSON → <code>SKILL.md</code> synthesis; drafts land in <code>.staging/</code> while the formal library stays untouched.</p></article>
+            <article class="step"><span class="num">04</span><h3>Four gates</h3><p>Naming, frontmatter, forbidden content, and size/paths; one-off artifacts, environment noise, and unnameable lessons are rejected.</p></article>
+            <article class="step"><span class="num">05</span><h3>Tidy + human review</h3><p>Same-name upgrades, same-domain siblings, and invalid drafts are grouped; one-click approval, optional directive, undoable rejection.</p></article>
+            <article class="step"><span class="num">06</span><h3>Write + ledger</h3><p><code>promote</code> writes to the formal library and hot-reloads; JSONL ledger + SHA-256 blobs; single-entry rollback, fail-closed.</p></article>
+          </div>
+          <div class="gates">
+            <div class="gate"><span class="gate-num">1</span><div><h3>Naming</h3><p>Non-kebab-case, over 64 chars, <code>fix-X</code> / <code>debug-Y</code> / PR numbers / date stamps, bare library names.</p></div></div>
+            <div class="gate"><span class="gate-num">2</span><div><h3>Frontmatter</h3><p>Missing <code>description</code>; <code>description</code> over 80 chars; <code>frontmatter.name</code> mismatch.</p></div></div>
+            <div class="gate"><span class="gate-num">3</span><div><h3>Forbidden content</h3><p>Negative claims, environment failures (<code>command not found</code>), one-off narratives.</p></div></div>
+            <div class="gate"><span class="gate-num">4</span><div><h3>Size and paths</h3><p>Body over 24000 chars; <code>add_reference</code> not <code>references/&lt;topic&gt;.md</code> or date-stamped.</p></div></div>
+          </div>
+          <div class="callout">
+            <div class="callout-icon"><svg aria-hidden="true"><use href="#i-ledger"></use></svg></div>
+            <div><strong>The ledger is a rollback contract, not a log.</strong> Every change appends to <code>.evolution_ledger.jsonl</code>; file contents are deduplicated by SHA-256 under <code>.evolution_backups/blobs/</code>; rollback captures the current state first and refuses if capture fails.</div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- SCREENSHOTS -->
+    <section class="section" id="interface">
+      <div class="container">
+        <div class="lang-panel" data-lang-panel="zh" lang="zh-CN">
+          <div class="section-head">
+            <div class="eyebrow">界面与交互</div>
+            <h2>桌面与手机，同一套产品语言。</h2>
+            <p>工作台和手机 PWA 共用一套动作词汇与动效语言：采纳是一键，批示是可选增强，驳回可撤销；动效尊重 <code>prefers-reduced-motion</code>。</p>
+          </div>
+          <div class="shots">
+            <figure class="shot">
+              <a href="./assets/screenshots/workbench.png" target="_blank" rel="noopener"><img src="./assets/screenshots/workbench.png" alt="DSH 进化桌面工作台：Tidy 分组直出的待审草稿、技能库与账本" width="1000" height="900" loading="lazy"></a>
+              <figcaption><strong>桌面工作台</strong>Tidy 分组直出、待审草稿、技能库与账本；按需加载，减少干扰。</figcaption>
+            </figure>
+            <figure class="shot mobile">
+              <a href="./assets/screenshots/mobile.png" target="_blank" rel="noopener"><img src="./assets/screenshots/mobile.png" alt="DSH 进化手机 PWA：底部导航、待审分组与采纳按钮" width="780" height="1688" loading="lazy"></a>
+              <figcaption><strong>手机 PWA</strong>安装到主屏幕，底部导航、浅色/深色、安全区与 reduced-motion 支持。</figcaption>
+            </figure>
+          </div>
+          <div class="ui-points">
+            <span>一键采纳</span><span>可选批示</span><span>驳回可撤销</span><span>120–380ms 统一动效</span><span>prefers-reduced-motion</span><span>浅色 / 深色</span>
+          </div>
+          <p class="shot-note">截图展示当前中文界面；完整英文 UI 尚未提供。</p>
+        </div>
+
+        <div class="lang-panel" data-lang-panel="en" lang="en">
+          <div class="section-head">
+            <div class="eyebrow">Interface &amp; interaction</div>
+            <h2>Desktop and phone, one product language.</h2>
+            <p>The workbench and mobile PWA share one action vocabulary and motion language: approval is one click, directives are optional, rejection is undoable, and motion respects <code>prefers-reduced-motion</code>.</p>
+          </div>
+          <div class="shots">
+            <figure class="shot">
+              <a href="./assets/screenshots/workbench.png" target="_blank" rel="noopener"><img src="./assets/screenshots/workbench.png" alt="DSH Evolution desktop workbench with Tidy-grouped drafts, skills, and ledger" width="1000" height="900" loading="lazy"></a>
+              <figcaption><strong>Desktop workbench</strong>Tidy-grouped drafts, skills, and ledger; loaded on demand to keep the surface quiet.</figcaption>
+            </figure>
+            <figure class="shot mobile">
+              <a href="./assets/screenshots/mobile.png" target="_blank" rel="noopener"><img src="./assets/screenshots/mobile.png" alt="DSH Evolution mobile PWA with bottom navigation, grouped drafts, and approval buttons" width="780" height="1688" loading="lazy"></a>
+              <figcaption><strong>Mobile PWA</strong>Installable to the home screen, with bottom navigation, light/dark themes, safe areas, and reduced-motion support.</figcaption>
+            </figure>
+          </div>
+          <div class="ui-points">
+            <span>One-click approval</span><span>Optional directive</span><span>Undoable rejection</span><span>120–380ms motion</span><span>prefers-reduced-motion</span><span>Light / dark</span>
+          </div>
+          <p class="shot-note">Screenshots show the current Chinese UI; a full English UI is not available yet.</p>
+        </div>
+      </div>
+    </section>
+
+    <!-- INSTALL -->
+    <section class="section section-alt" id="install">
+      <div class="container">
+        <div class="lang-panel" data-lang-panel="zh" lang="zh-CN">
+          <div class="section-head">
+            <div class="eyebrow">安装</div>
+            <h2>先观察，再决定是否开启。</h2>
+            <p>自动进化默认关闭；每个实际复盘的回合会增加一次模型调用。建议先用 <code>draft</code> 模式观察草稿质量，再决定是否开启后台复盘。</p>
+          </div>
+          <div class="install-grid">
+            <div class="install-card recommended">
+              <div class="install-head"><h3>GitHub（推荐）</h3><span class="tag good">可用</span></div>
+              <p>当前直接可用的安装方式；安装后把包名加入该 profile 的 <code>dsh.profile.bundles</code>，重启 DSH。</p>
+              <div class="code-block"><code>dsh plugin --profile web add github:veritaswiki/dsh-evolution</code><button class="copy-btn" type="button" data-copy="dsh plugin --profile web add github:veritaswiki/dsh-evolution" data-copy-label-zh="复制命令" data-copy-label-en="Copy command" aria-label="复制命令"><svg aria-hidden="true"><use href="#i-copy"></use></svg></button></div>
+            </div>
+            <div class="install-card">
+              <div class="install-head"><h3>Release tarball</h3><span class="tag good">可用</span></div>
+              <p>从 v0.2.0 GitHub Release 附件安装，适合固定版本或离线分发。</p>
+              <div class="code-block"><code>dsh plugin --profile web add https://github.com/veritaswiki/dsh-evolution/releases/download/v0.2.0/dsh-evolution.tgz</code><button class="copy-btn" type="button" data-copy="dsh plugin --profile web add https://github.com/veritaswiki/dsh-evolution/releases/download/v0.2.0/dsh-evolution.tgz" data-copy-label-zh="复制命令" data-copy-label-en="Copy command" aria-label="复制命令"><svg aria-hidden="true"><use href="#i-copy"></use></svg></button></div>
+            </div>
+            <div class="install-card">
+              <div class="install-head"><h3>npm</h3><span class="tag pending">尚未发布</span></div>
+              <p>包名是 scoped；截至 v0.2.0 尚未发布到 npm registry。发布后可用下面命令，现在请使用 GitHub 或 Release。</p>
+              <div class="code-block"><code>dsh plugin --profile web add @veritaswiki/dsh-evolution</code><button class="copy-btn" type="button" data-copy="dsh plugin --profile web add @veritaswiki/dsh-evolution" data-copy-label-zh="复制命令" data-copy-label-en="Copy command" aria-label="复制命令"><svg aria-hidden="true"><use href="#i-copy"></use></svg></button></div>
+            </div>
+            <div class="install-card">
+              <div class="install-head"><h3>源码</h3><span class="tag good">可用</span></div>
+              <p>克隆仓库并从本地目录安装，适合开发与调试。</p>
+              <div class="code-block"><code>git clone https://github.com/veritaswiki/dsh-evolution.git &amp;&amp; dsh plugin --profile web add ./dsh-evolution</code><button class="copy-btn" type="button" data-copy="git clone https://github.com/veritaswiki/dsh-evolution.git && dsh plugin --profile web add ./dsh-evolution" data-copy-label-zh="复制命令" data-copy-label-en="Copy command" aria-label="复制命令"><svg aria-hidden="true"><use href="#i-copy"></use></svg></button></div>
+            </div>
+          </div>
+
+          <div class="details-stack">
+            <details>
+              <summary>方式：直接写 <code>~/.dsh/cordis.patch.yml</code></summary>
+              <div class="details-body">
+                <p>不装 bundle，直接在 profile 配置中插入插件配置：</p>
+                <pre class="code-pre"><code>- insert:
+    - id: dsh-evolution
+      name: '@veritaswiki/dsh-evolution'
+      config:
+        enabled: false
+        mode: draft</code></pre>
+              </div>
+            </details>
+            <details>
+              <summary>从 <code>skill-evolution</code> 迁移</summary>
+              <div class="details-body">
+                <p>0.2.0 把插件改名为 <code>dsh-evolution</code>：配置里的 <code>id</code> / <code>name</code> 改成 <code>dsh-evolution</code> / <code>@veritaswiki/dsh-evolution</code>；旧的 <code>~/.dsh/state/skill-evolution-settings.json</code> 仍会被读取；技能、草稿、账本与 <code>.usage.json</code> 文件名不变，已有数据无需迁移。旧 npm 包 <code>skill-evolution@0.1.1</code> 不再更新。</p>
+              </div>
+            </details>
+            <details>
+              <summary>启用前须知</summary>
+              <div class="details-body">
+                <p>每个实际复盘的回合会增加一次模型调用；复盘模型收到会话摘录，默认最近 24 条消息、总长度上限 24000 字符。请先确认模型服务商的隐私与计费规则。默认 <code>mode: draft</code> 只写 <code>~/.dsh/skills/.staging/</code>，提升到正式库需要显式操作。</p>
+              </div>
+            </details>
+          </div>
+          <p class="lead" style="margin-top:20px;font-size:14px;">装好后运行 <code>/evolution status</code>，应能看到技能根目录、模式、技能数、待审草稿数与账本条数。</p>
+        </div>
+
+        <div class="lang-panel" data-lang-panel="en" lang="en">
+          <div class="section-head">
+            <div class="eyebrow">Install</div>
+            <h2>Observe first. Enable when ready.</h2>
+            <p>Automatic evolution is off by default, and each reviewed turn adds a model call. Start in <code>draft</code> mode to judge draft quality before enabling background review.</p>
+          </div>
+          <div class="install-grid">
+            <div class="install-card recommended">
+              <div class="install-head"><h3>GitHub (recommended)</h3><span class="tag good">available</span></div>
+              <p>Works today. Add the package to the profile's <code>dsh.profile.bundles</code>, then restart DSH.</p>
+              <div class="code-block"><code>dsh plugin --profile web add github:veritaswiki/dsh-evolution</code><button class="copy-btn" type="button" data-copy="dsh plugin --profile web add github:veritaswiki/dsh-evolution" data-copy-label-zh="复制命令" data-copy-label-en="Copy command" aria-label="Copy command"><svg aria-hidden="true"><use href="#i-copy"></use></svg></button></div>
+            </div>
+            <div class="install-card">
+              <div class="install-head"><h3>Release tarball</h3><span class="tag good">available</span></div>
+              <p>Install the v0.2.0 GitHub Release asset for a pinned version or offline distribution.</p>
+              <div class="code-block"><code>dsh plugin --profile web add https://github.com/veritaswiki/dsh-evolution/releases/download/v0.2.0/dsh-evolution.tgz</code><button class="copy-btn" type="button" data-copy="dsh plugin --profile web add https://github.com/veritaswiki/dsh-evolution/releases/download/v0.2.0/dsh-evolution.tgz" data-copy-label-zh="复制命令" data-copy-label-en="Copy command" aria-label="Copy command"><svg aria-hidden="true"><use href="#i-copy"></use></svg></button></div>
+            </div>
+            <div class="install-card">
+              <div class="install-head"><h3>npm</h3><span class="tag pending">not yet published</span></div>
+              <p>The package is scoped and not yet on the npm registry as of v0.2.0. Once published, use the command below; for now use GitHub or the Release tarball.</p>
+              <div class="code-block"><code>dsh plugin --profile web add @veritaswiki/dsh-evolution</code><button class="copy-btn" type="button" data-copy="dsh plugin --profile web add @veritaswiki/dsh-evolution" data-copy-label-zh="复制命令" data-copy-label-en="Copy command" aria-label="Copy command"><svg aria-hidden="true"><use href="#i-copy"></use></svg></button></div>
+            </div>
+            <div class="install-card">
+              <div class="install-head"><h3>Source</h3><span class="tag good">available</span></div>
+              <p>Clone the repository and install from a local directory for development and debugging.</p>
+              <div class="code-block"><code>git clone https://github.com/veritaswiki/dsh-evolution.git &amp;&amp; dsh plugin --profile web add ./dsh-evolution</code><button class="copy-btn" type="button" data-copy="git clone https://github.com/veritaswiki/dsh-evolution.git && dsh plugin --profile web add ./dsh-evolution" data-copy-label-zh="复制命令" data-copy-label-en="Copy command" aria-label="Copy command"><svg aria-hidden="true"><use href="#i-copy"></use></svg></button></div>
+            </div>
+          </div>
+
+          <div class="details-stack">
+            <details>
+              <summary>Alternative: write <code>~/.dsh/cordis.patch.yml</code> directly</summary>
+              <div class="details-body">
+                <p>Skip the bundle and insert the plugin config into the profile directly:</p>
+                <pre class="code-pre"><code>- insert:
+    - id: dsh-evolution
+      name: '@veritaswiki/dsh-evolution'
+      config:
+        enabled: false
+        mode: draft</code></pre>
+              </div>
+            </details>
+            <details>
+              <summary>Migrating from <code>skill-evolution</code></summary>
+              <div class="details-body">
+                <p>0.2.0 renames the plugin to <code>dsh-evolution</code>: change config <code>id</code> / <code>name</code> to <code>dsh-evolution</code> / <code>@veritaswiki/dsh-evolution</code>; the old <code>~/.dsh/state/skill-evolution-settings.json</code> is still read; skill, draft, ledger, and <code>.usage.json</code> filenames are unchanged, so existing data needs no migration. The old npm package <code>skill-evolution@0.1.1</code> will not receive updates.</p>
+              </div>
+            </details>
+            <details>
+              <summary>Before you enable it</summary>
+              <div class="details-body">
+                <p>Each reviewed turn adds a model call; the review model receives a session excerpt bounded to the last 24 messages and 24000 characters. Check your provider's privacy and billing terms first. <code>mode: draft</code> writes only to <code>~/.dsh/skills/.staging/</code>; promotion to the formal library is explicit.</p>
+              </div>
+            </details>
+          </div>
+          <p class="lead" style="margin-top:20px;font-size:14px;">After installation, run <code>/evolution status</code> to see the skills root, mode, skill count, pending drafts, and ledger entries.</p>
+        </div>
+      </div>
+    </section>
+
+    <!-- CONFIG -->
+    <section class="section" id="config">
+      <div class="container">
+        <div class="lang-panel" data-lang-panel="zh" lang="zh-CN">
+          <div class="section-head">
+            <div class="eyebrow">核心配置</div>
+            <h2>默认安全，按需打开。</h2>
+            <p>默认值来自 <code>cordis.patch.yml</code> 与 Schemastery 定义；完整表格、全部环境变量和手机访问说明见 <a href="https://github.com/veritaswiki/dsh-evolution/blob/main/README.md#配置" target="_blank" rel="noopener">中文 README</a>。</p>
+          </div>
+          <div class="table-wrap">
+            <table>
+              <thead><tr><th>键</th><th>默认值</th><th>说明</th></tr></thead>
+              <tbody>
+                <tr><td><code>enabled</code></td><td><code>false</code></td><td>是否启用自动采集、回合后复盘与 curator 维护</td></tr>
+                <tr><td><code>mode</code></td><td><code>draft</code></td><td><code>draft</code> 只写 <code>.staging/</code>；<code>apply</code> 过闸后直接落盘</td></tr>
+                <tr><td><code>skillsRoot</code></td><td><code>~/.dsh/skills</code></td><td>技能根目录；草稿、账本、遥测都放这里</td></tr>
+                <tr><td><code>httpHost</code></td><td><code>127.0.0.1</code></td><td>独立服务监听地址；非回环地址必须配置令牌</td></tr>
+                <tr><td><code>httpPort</code></td><td><code>18890</code></td><td>独立服务端口；可由 <code>DSH_EVOLUTION_PORT</code> 覆盖</td></tr>
+                <tr><td><code>httpToken</code></td><td><code>""</code></td><td>非空时每个 HTTP API 与手机 HTML 请求均须认证</td></tr>
+                <tr><td><code>minTurnsBetween</code></td><td><code>1</code></td><td>两次复盘之间至少间隔多少个可复盘回合</td></tr>
+                <tr><td><code>minMinutesBetween</code></td><td><code>2</code></td><td>两次复盘之间至少间隔多少分钟</td></tr>
+                <tr><td><code>maxMessages</code></td><td><code>24</code></td><td>快照保留的最近消息条数</td></tr>
+                <tr><td><code>maxChars</code></td><td><code>24000</code></td><td>单次复盘快照字符上限</td></tr>
+                <tr><td><code>reviewTimeoutSeconds</code></td><td><code>180</code></td><td>单次复盘超时</td></tr>
+                <tr><td><code>curatorEnabled</code></td><td><code>true</code></td><td>是否启用生命周期维护</td></tr>
+                <tr><td><code>staleAfterDays</code></td><td><code>14</code></td><td>多少天未使用标记 <code>stale</code></td></tr>
+                <tr><td><code>archiveAfterDays</code></td><td><code>30</code></td><td>多少天未使用移入 <code>.archive/</code>（不删除）</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <div class="table-wrap" style="margin-top:16px;">
+            <table>
+              <thead><tr><th>环境变量</th><th>作用</th></tr></thead>
+              <tbody>
+                <tr><td><code>DSH_EVOLUTION_BASE_URL</code></td><td>OpenAI-compatible 辅助端点；不设则复盘走宿主 subagent fork</td></tr>
+                <tr><td><code>DSH_EVOLUTION_API_KEY</code></td><td>辅助端点的 Bearer token</td></tr>
+                <tr><td><code>DSH_EVOLUTION_MODEL</code></td><td>辅助端点使用的模型名</td></tr>
+                <tr><td><code>DSH_EVOLUTION_PORT</code></td><td>覆盖独立手机端服务的 <code>httpPort</code></td></tr>
+                <tr><td><code>DSH_EVOLUTION_HOST</code></td><td>覆盖 <code>httpHost</code></td></tr>
+                <tr><td><code>DSH_EVOLUTION_TOKEN</code></td><td>覆盖 <code>httpToken</code></td></tr>
+                <tr><td><code>DSH_EVOLUTION_SKILLS_ROOT</code></td><td>覆盖 <code>skillsRoot</code></td></tr>
+                <tr><td><code>DSH_HOME</code></td><td>DSH 主目录，默认 <code>~/.dsh</code></td></tr>
+              </tbody>
+            </table>
+          </div>
+          <div class="callout warning">
+            <div class="callout-icon"><svg aria-hidden="true"><use href="#i-lock"></use></svg></div>
+            <div><strong>手机访问：</strong>独立服务默认只监听 <code>127.0.0.1:18890</code>。LAN/Tailscale 暴露必须设置强 <code>httpToken</code>；非回环绑定未配置令牌会拒绝启动。手机打开 <code>http://&lt;LAN-IP&gt;:18890/dsh-evolution/mobile?token=&lt;token&gt;</code>。普通 HTTP 不加密令牌，远程访问请用 Tailscale 或 HTTPS 反向代理。</div>
+          </div>
+        </div>
+
+        <div class="lang-panel" data-lang-panel="en" lang="en">
+          <div class="section-head">
+            <div class="eyebrow">Core configuration</div>
+            <h2>Safe by default. Enable on purpose.</h2>
+            <p>Defaults come from <code>cordis.patch.yml</code> and the Schemastery definition. See the <a href="https://github.com/veritaswiki/dsh-evolution/blob/main/README.en.md#configuration" target="_blank" rel="noopener">English README</a> for the full table, every environment variable, and phone access details.</p>
+          </div>
+          <div class="table-wrap">
+            <table>
+              <thead><tr><th>Key</th><th>Default</th><th>Meaning</th></tr></thead>
+              <tbody>
+                <tr><td><code>enabled</code></td><td><code>false</code></td><td>Enable collection, post-turn review, and curator maintenance</td></tr>
+                <tr><td><code>mode</code></td><td><code>draft</code></td><td><code>draft</code> writes only <code>.staging/</code>; <code>apply</code> writes after the gates</td></tr>
+                <tr><td><code>skillsRoot</code></td><td><code>~/.dsh/skills</code></td><td>Skills root; drafts, ledger, and telemetry live here</td></tr>
+                <tr><td><code>httpHost</code></td><td><code>127.0.0.1</code></td><td>Standalone listen address; non-loopback requires a token</td></tr>
+                <tr><td><code>httpPort</code></td><td><code>18890</code></td><td>Standalone port; <code>DSH_EVOLUTION_PORT</code> overrides</td></tr>
+                <tr><td><code>httpToken</code></td><td><code>""</code></td><td>When set, every HTTP API and mobile HTML request must authenticate</td></tr>
+                <tr><td><code>minTurnsBetween</code></td><td><code>1</code></td><td>Minimum reviewable turns between reviews</td></tr>
+                <tr><td><code>minMinutesBetween</code></td><td><code>2</code></td><td>Minimum minutes between reviews</td></tr>
+                <tr><td><code>maxMessages</code></td><td><code>24</code></td><td>Recent messages kept in a snapshot</td></tr>
+                <tr><td><code>maxChars</code></td><td><code>24000</code></td><td>Snapshot character budget</td></tr>
+                <tr><td><code>reviewTimeoutSeconds</code></td><td><code>180</code></td><td>Per-review timeout</td></tr>
+                <tr><td><code>curatorEnabled</code></td><td><code>true</code></td><td>Enable lifecycle maintenance</td></tr>
+                <tr><td><code>staleAfterDays</code></td><td><code>14</code></td><td>Days before a skill is marked <code>stale</code></td></tr>
+                <tr><td><code>archiveAfterDays</code></td><td><code>30</code></td><td>Days before a skill moves to <code>.archive/</code> (never deleted)</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <div class="table-wrap" style="margin-top:16px;">
+            <table>
+              <thead><tr><th>Environment variable</th><th>Purpose</th></tr></thead>
+              <tbody>
+                <tr><td><code>DSH_EVOLUTION_BASE_URL</code></td><td>OpenAI-compatible auxiliary endpoint; without it, review uses a host subagent fork</td></tr>
+                <tr><td><code>DSH_EVOLUTION_API_KEY</code></td><td>Bearer token for the auxiliary endpoint</td></tr>
+                <tr><td><code>DSH_EVOLUTION_MODEL</code></td><td>Model name for the auxiliary endpoint</td></tr>
+                <tr><td><code>DSH_EVOLUTION_PORT</code></td><td>Override the standalone <code>httpPort</code></td></tr>
+                <tr><td><code>DSH_EVOLUTION_HOST</code></td><td>Override <code>httpHost</code></td></tr>
+                <tr><td><code>DSH_EVOLUTION_TOKEN</code></td><td>Override <code>httpToken</code></td></tr>
+                <tr><td><code>DSH_EVOLUTION_SKILLS_ROOT</code></td><td>Override <code>skillsRoot</code></td></tr>
+                <tr><td><code>DSH_HOME</code></td><td>DSH home, default <code>~/.dsh</code></td></tr>
+              </tbody>
+            </table>
+          </div>
+          <div class="callout warning">
+            <div class="callout-icon"><svg aria-hidden="true"><use href="#i-lock"></use></svg></div>
+            <div><strong>Phone access:</strong> the standalone service listens on <code>127.0.0.1:18890</code> by default. LAN/Tailscale exposure requires a strong <code>httpToken</code>; a non-loopback bind without one refuses to start. Open <code>http://&lt;LAN-IP&gt;:18890/dsh-evolution/mobile?token=&lt;token&gt;</code> on the phone. Plain HTTP does not encrypt the token; use Tailscale or an HTTPS reverse proxy for remote access.</div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- FAQ -->
+    <section class="section section-alt" id="faq">
+      <div class="container">
+        <div class="lang-panel" data-lang-panel="zh" lang="zh-CN">
+          <div class="section-head">
+            <div class="eyebrow">FAQ</div>
+            <h2>常见问题</h2>
+            <p>关于自动修改、上下文发送、npm 状态、英文界面和数据位置的快速回答。</p>
+          </div>
+          <div class="faq">
+            <details><summary>它会自动改我的技能吗？</summary><div class="details-body"><p>默认不会。自动进化默认关闭，<code>mode: draft</code> 只写 <code>.staging/</code>；即使开启，也只有 <code>metadata.createdBy: agent</code> 的技能会被自动改写。用户手写技能需要显式二次确认。</p></div></details>
+            <details><summary>它会把整段对话发出去吗？</summary><div class="details-body"><p>不会。复盘只取有界摘录：默认最近 24 条消息（另加更早消息的摘要），总长度上限 24000 字符。使用辅助端点时，摘录会发送到你配置的模型服务商；请先确认对方的隐私与计费规则。</p></div></details>
+            <details><summary>现在能从 npm 安装吗？</summary><div class="details-body"><p>截至 v0.2.0 还不能。<code>@veritaswiki/dsh-evolution</code> 尚未发布到 npm registry；请用 <code>github:veritaswiki/dsh-evolution</code> 或 Release tarball。npm 发布配置完成后会更新安装说明。</p></div></details>
+            <details><summary>有英文界面吗？</summary><div class="details-body"><p>目前没有完整英文 UI。工作台与手机 PWA 是中文，<code>locale/en.json</code> 只覆盖插件名称、描述与页面 meta；英文支持体现在 <code>README.en.md</code>、市场元数据与本站。英文 UI 是后续工作，欢迎贡献。</p></div></details>
+            <details><summary>数据存在哪里？卸载会删技能吗？</summary><div class="details-body"><p>草稿、归档、账本、备份和遥测都在 <code>skillsRoot</code>（默认 <code>~/.dsh/skills</code>），设置在 <code>~/.dsh/state/</code>。卸载插件不会删除这些文件；需要清理时请自行处理 <code>.staging/</code>、<code>.archive/</code> 和账本。</p></div></details>
+            <details><summary>支持哪些 DSH 版本？</summary><div class="details-body"><p>DSH <code>&gt;=0.2.2-rc.1 &lt;0.3.0</code>，<code>web</code> profile；Node.js 需要 ≥ 20.11。</p></div></details>
+          </div>
+        </div>
+
+        <div class="lang-panel" data-lang-panel="en" lang="en">
+          <div class="section-head">
+            <div class="eyebrow">FAQ</div>
+            <h2>Common questions</h2>
+            <p>Quick answers on automatic edits, context sharing, npm status, the English UI, and where data lives.</p>
+          </div>
+          <div class="faq">
+            <details><summary>Will it modify my skills automatically?</summary><div class="details-body"><p>No by default. Automatic evolution is off, and <code>mode: draft</code> writes only to <code>.staging/</code>. Even when enabled, only skills with <code>metadata.createdBy: agent</code> are eligible for automatic rewriting; user-authored skills require an explicit second confirmation.</p></div></details>
+            <details><summary>Does it send my whole conversation?</summary><div class="details-body"><p>No. Review uses a bounded excerpt: the last 24 messages by default (plus a digest of earlier messages), capped at 24000 characters. When an auxiliary endpoint is configured, that excerpt is sent to the model provider you chose; check their privacy and billing terms first.</p></div></details>
+            <details><summary>Can I install it from npm now?</summary><div class="details-body"><p>Not as of v0.2.0. <code>@veritaswiki/dsh-evolution</code> is not yet on the npm registry; use <code>github:veritaswiki/dsh-evolution</code> or the Release tarball. The install instructions will be updated when publication completes.</p></div></details>
+            <details><summary>Is there an English UI?</summary><div class="details-body"><p>Not yet. The workbench and mobile PWA are Chinese; <code>locale/en.json</code> covers only the plugin name, description, and page meta. English support currently lives in <code>README.en.md</code>, marketplace metadata, and this site. A full English UI is future work, and contributions are welcome.</p></div></details>
+            <details><summary>Where is data stored, and does uninstalling delete my skills?</summary><div class="details-body"><p>Drafts, archives, ledger, backups, and telemetry live under <code>skillsRoot</code> (default <code>~/.dsh/skills</code>); settings live under <code>~/.dsh/state/</code>. Uninstalling the plugin does not delete these files; clean up <code>.staging/</code>, <code>.archive/</code>, and the ledger yourself if needed.</p></div></details>
+            <details><summary>Which DSH versions are supported?</summary><div class="details-body"><p>DSH <code>&gt;=0.2.2-rc.1 &lt;0.3.0</code>, <code>web</code> profile. Node.js ≥ 20.11.</p></div></details>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="container">
+      <div class="footer-grid">
+        <div class="footer-brand">
+          <a class="brand" href="#top" aria-label="DSH 进化">
+            <img src="./assets/icon.svg" alt="" width="30" height="30">
+            <span data-en="DSH Evolution">DSH 进化</span>
+          </a>
+          <p data-en="Closed-loop skill evolution for DSH. Review read-only, gate every write, and keep every change reversible.">闭环技能自进化，为 DSH 而做。只读复盘、闸门写入、每一次变更都可回滚。</p>
+        </div>
+        <div class="footer-col">
+          <h3 data-en="Product">产品</h3>
+          <a href="https://github.com/veritaswiki/dsh-evolution" target="_blank" rel="noopener">GitHub</a>
+          <a href="https://github.com/veritaswiki/dsh-evolution/releases" target="_blank" rel="noopener" data-en="Releases">版本发布</a>
+          <a href="https://github.com/veritaswiki/dsh-evolution/issues" target="_blank" rel="noopener" data-en="Issues">问题反馈</a>
+        </div>
+        <div class="footer-col">
+          <h3 data-en="Docs">文档</h3>
+          <a href="https://github.com/veritaswiki/dsh-evolution/blob/main/README.md" target="_blank" rel="noopener">README 中文</a>
+          <a href="https://github.com/veritaswiki/dsh-evolution/blob/main/README.en.md" target="_blank" rel="noopener">README English</a>
+          <a href="https://github.com/veritaswiki/dsh-evolution/blob/main/CHANGELOG.md" target="_blank" rel="noopener">Changelog</a>
+          <a href="https://github.com/veritaswiki/dsh-evolution/blob/main/SECURITY.md" target="_blank" rel="noopener" data-en="Security">安全策略</a>
+        </div>
+        <div class="footer-col">
+          <h3 data-en="More">更多</h3>
+          <a href="https://github.com/veritaswiki/dsh-evolution/blob/main/LICENSE" target="_blank" rel="noopener">MIT License</a>
+          <a href="https://github.com/veritaswiki/dsh-evolution/blob/main/vendor/hermes/PROVENANCE.md" target="_blank" rel="noopener" data-en="Hermes provenance">Hermes 来源</a>
+          <a href="https://github.com/NousResearch/hermes-agent" target="_blank" rel="noopener">Hermes Agent</a>
+        </div>
+      </div>
+      <div class="footer-bottom">
+        <span>MIT License · © 2026 veritaswiki</span>
+        <span data-en="Built for DSH · DeepSeek Harness">为 DSH · DeepSeek Harness 而做</span>
+      </div>
+    </div>
+  </footer>
+
+  <div class="toast" role="status" aria-live="polite"></div>
+
+  <script src="./app.js"></script>
+</body>
+</html>

@@ -1,0 +1,73 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>页面未找到 — DSH 进化</title>
+  <style>
+    :root { color-scheme: light dark; }
+    * { box-sizing: border-box; }
+    body {
+      display: grid;
+      place-items: center;
+      min-height: 100vh;
+      margin: 0;
+      padding: 24px;
+      font-family: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", "Noto Sans SC", sans-serif;
+      color: #16151f;
+      background: radial-gradient(50% 50% at 50% 20%, #ede9ff, #f7f7fb 70%);
+    }
+    main {
+      width: min(100%, 540px);
+      padding: 36px;
+      border: 1px solid #e5e1ef;
+      border-radius: 22px;
+      background: #fff;
+      box-shadow: 0 24px 70px rgba(44, 30, 94, 0.14);
+    }
+    .mark {
+      display: grid;
+      place-items: center;
+      width: 46px;
+      height: 46px;
+      border-radius: 13px;
+      color: #fff;
+      background: #6d5efc;
+      font-size: 20px;
+      font-weight: 800;
+    }
+    h1 { margin: 20px 0 8px; font-size: 30px; letter-spacing: -0.03em; }
+    p { margin: 0 0 22px; color: #5f5c73; line-height: 1.65; }
+    .actions { display: flex; flex-wrap: wrap; gap: 10px; }
+    a {
+      display: inline-flex;
+      align-items: center;
+      padding: 10px 15px;
+      border: 1px solid #d4cfe4;
+      border-radius: 10px;
+      color: inherit;
+      font-size: 14px;
+      font-weight: 700;
+      text-decoration: none;
+    }
+    a.primary { color: #fff; border-color: #6d5efc; background: #6d5efc; }
+    @media (prefers-color-scheme: dark) {
+      body { color: #f5f3ff; background: radial-gradient(50% 50% at 50% 20%, #241d4d, #0b0a12 70%); }
+      main { border-color: #2a263a; background: #14121f; box-shadow: 0 24px 70px rgba(0, 0, 0, 0.45); }
+      p { color: #aaa4c0; }
+      a { border-color: #3a3450; }
+    }
+  </style>
+</head>
+<body>
+  <main>
+    <div class="mark">404</div>
+    <h1>页面未找到 / Page not found</h1>
+    <p>这个地址不存在。回到展示站首页，或前往 GitHub 查看项目与文档。<br>This address does not exist. Return to the landing page, or visit GitHub for the project and docs.</p>
+    <div class="actions">
+      <a class="primary" href="/dsh-evolution/">返回首页 / Home</a>
+      <a href="https://github.com/veritaswiki/dsh-evolution">GitHub</a>
+    </div>
+  </main>
+</body>
+</html>
