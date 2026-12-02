@@ -50,6 +50,7 @@ function walk(dir, out = []) {
   for (const entry of readdirSync(dir, { withFileTypes: true })) {
     const full = join(dir, entry.name);
     const rel = relative(ROOT, full).split('\\').join('/');
+    if (rel === '.git') continue;
     for (const bad of BAD_NAME_PATTERNS) {
       if (bad.test(entry.name)) out.badNames.push(`${rel}: ${bad.reason}`);
     }

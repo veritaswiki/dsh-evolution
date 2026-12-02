@@ -1,0 +1,130 @@
+/**
+ * 架构治理与安全边界回归测试
+ *
+ * 覆盖核心深模块契约：
+ *   - lib/fs-guard.js（命名边界、逐段符号链接检查、原子写盘、归档时间戳）
+ *   - lib/ledger.js / lib/usage.js / lib/consolidation.js / lib/applier.js 符号链接防御
+ */
+
+import test from "node:test";
+import assert from "node:assert/strict";
+import fs from "node:fs/promises";
+import os from "node:os";
+import path from "node:path";
+
+import {
+  isSafeSkillName,
+  pathInsideNoSymlink,
+  atomicWriteFile,
+  atomicWriteFileSync,
+  readJsonFileSafe,
+  formatArchiveStamp,
+} from "../lib/fs-guard.js";
+import { captureSnapshot, appendEntry, rollbackEntry } from "../lib/ledger.js";
+import { archiveSkill } from "../lib/usage.js";
+import { applyCuratorOps } from "../lib/consolidation.js";
+import { applySynthesis } from "../lib/applier.js";
+
+async function mkTmp(t, prefix = "dsh-arch-") {
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), prefix));
+  t.after(() => fs.rm(dir, { recursive: true, force: true }));
+  return dir;
+}
+
+test("fs-guard validates skill names, atomic writes, json reads, and archive stamps", async (t) => {
+  assert.equal(isSafeSkillName("valid-skill_1"), true);
+  for (const bad of ["", ".", "..", "a/b", "a\\b", "bad\0name"]) {
+    assert.equal(isSafeSkillName(bad), false, `reject ${JSON.stringify(bad)}`);
+  }
+
+  const root = await mkTmp(t);
+  const f1 = path.join(root, "sub", "data.json");
+  await atomicWriteFile(f1, JSON.stringify({ ok: 1 }), "utf8");
+  assert.deepEqual(await readJsonFileSafe(f1), { ok: 1 });
+  assert.equal(await readJsonFileSafe(path.join(root, "missing.json"), "fb"), "fb");
+
+  const f2 = path.join(root, "sync", "state.json");
+  atomicWriteFileSync(f2, JSON.stringify({ sync: true }), "utf8");
+  assert.deepEqual(await readJsonFileSafe(f2), { sync: true });
+
+  const stamp = formatArchiveStamp(new Date("2026-04-05T06:07:08.999Z"));
+  assert.equal(stamp, "20260405060708");
+});
+
+test("fs-guard pathInsideNoSymlink enforces allowRoot, mustExist, and symlink rejection", async (t) => {
+  const root = await mkTmp(t);
+  const outside = await mkTmp(t, "dsh-arch-out-");
+  await fs.writeFile(path.join(outside, "secret.txt"), "secret");
+  await fs.mkdir(path.join(root, "real"), { recursive: true });
+  await fs.symlink(outside, path.join(root, "real", "link"));
+
+  assert.equal(await pathInsideNoSymlink(root, root, { allowRoot: true }), true);
+  assert.equal(await pathInsideNoSymlink(root, root, { allowRoot: false }), false);
+  assert.equal(await pathInsideNoSymlink(root, path.join(root, "new-dir", "file.md")), true);
+  assert.equal(await pathInsideNoSymlink(root, path.join(root, "new-dir", "file.md"), { mustExist: true }), false);
+  assert.equal(await pathInsideNoSymlink(root, path.join(root, "real", "link", "secret.txt")), false);
+  assert.equal(await pathInsideNoSymlink(root, path.join(outside, "secret.txt")), false);
+});
+
+test("ledger rollbackEntry refuses nested symlinked subdirectories", async (t) => {
+  const root = await mkTmp(t);
+  const outside = await mkTmp(t, "dsh-arch-rb-");
+  await fs.writeFile(path.join(outside, "payload.md"), "outside-original");
+
+  const skillDir = path.join(root, "my-skill");
+  await fs.mkdir(path.join(skillDir, "references"), { recursive: true });
+  await fs.writeFile(path.join(skillDir, "SKILL.md"), "---\nname: my-skill\ndescription: d\n---\n\nbody\n");
+  await fs.writeFile(path.join(skillDir, "references", "payload.md"), "v1");
+  const before = await captureSnapshot(root, skillDir);
+  const id = await appendEntry(root, { action: "patch", target: "my-skill", actor: "agent", before, after: null });
+
+  // Replace references/ with a symlink to outside before rollback
+  await fs.rm(path.join(skillDir, "references"), { recursive: true, force: true });
+  await fs.symlink(outside, path.join(skillDir, "references"));
+
+  const res = await rollbackEntry(root, id);
+  assert.equal(res.ok, false);
+  assert.match(res.error, /symbolic link/);
+  assert.equal(await fs.readFile(path.join(outside, "payload.md"), "utf8"), "outside-original");
+});
+
+test("usage.archiveSkill refuses symlinked skill dir or symlinked .archive", async (t) => {
+  const root = await mkTmp(t);
+  const outside = await mkTmp(t, "dsh-arch-usg-");
+  await fs.mkdir(path.join(outside, "ext-skill"), { recursive: true });
+  await fs.symlink(path.join(outside, "ext-skill"), path.join(root, "linked-skill"));
+
+  const r1 = await archiveSkill(root, "linked-skill");
+  assert.equal(r1.moved, false);
+  assert.match(r1.error, /symbolic link/);
+
+  await fs.mkdir(path.join(root, "real-skill"), { recursive: true });
+  await fs.symlink(outside, path.join(root, ".archive"));
+  const r2 = await archiveSkill(root, "real-skill");
+  assert.equal(r2.moved, false);
+  assert.match(r2.error, /symbolic link/);
+});
+
+test("consolidation.applyCuratorOps and applier.applySynthesis refuse symlink writes", async (t) => {
+  const root = await mkTmp(t);
+  const outside = await mkTmp(t, "dsh-arch-con-");
+  await fs.symlink(outside, path.join(root, "linked-target"));
+
+  const rConsol = await applyCuratorOps(root, [
+    { op: "create", target: "linked-target", frontmatter: { name: "linked-target", description: "d" }, body: "# body" },
+  ]);
+  assert.equal(rConsol.ok, false);
+  assert.match(rConsol.errors[0], /symbolic link/);
+  await assert.rejects(fs.access(path.join(outside, "SKILL.md")));
+
+  const root2 = await mkTmp(t);
+  await fs.symlink(outside, path.join(root2, ".staging"));
+  const rApply = await applySynthesis(root2, {
+    ok: true,
+    action: "create",
+    meta: { target: "fresh-skill" },
+    files: [{ path: "fresh-skill/SKILL.md", content: "---\nname: fresh-skill\ndescription: d\n---\n\nbody\n" }],
+  });
+  assert.equal(rApply.ok, false);
+  assert.match(rApply.errors[0], /symbolic link/);
+});
