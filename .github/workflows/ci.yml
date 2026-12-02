@@ -33,5 +33,8 @@ jobs:
       - name: Run prompt fidelity audit
         run: node tools/verify-prompt-fidelity.mjs
 
+      - name: Run architecture governance gate
+        run: node tools/verify-architecture.mjs
+
       - name: Run sanitization gate
         run: node scripts/sanitize-check.mjs

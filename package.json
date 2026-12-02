@@ -58,6 +58,7 @@
     "test": "node --test test/*.test.mjs",
     "audit:parity": "node tools/verify-parity.mjs",
     "audit:prompts": "node tools/verify-prompt-fidelity.mjs",
+    "audit:arch": "node tools/verify-architecture.mjs",
     "sanitize": "node scripts/sanitize-check.mjs"
   },
   "engines": {
