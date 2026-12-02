@@ -1,15 +1,66 @@
-# 🧬 DSH 进化（`dsh-evolution`）
+<div align="center">
+
+# 🧬 DSH 进化 · `dsh-evolution`
+
+**让 DSH 的技能库从每次对话里长出经验：自动复盘、四道闸门、全程记账、随时回滚，最后由你点头。**
 
 [![CI](https://github.com/veritaswiki/dsh-evolution/actions/workflows/ci.yml/badge.svg)](https://github.com/veritaswiki/dsh-evolution/actions/workflows/ci.yml)
-[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](./LICENSE)
-[![Node](https://img.shields.io/badge/Node-%3E%3D20.11-informational.svg)](#开发)
-[![Tests](https://img.shields.io/badge/tests-189%20passed-34d399.svg)](#开发)
+[![Release](https://img.shields.io/github/v/release/veritaswiki/dsh-evolution?label=release&color=8b7cf6)](https://github.com/veritaswiki/dsh-evolution/releases)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](./LICENSE)
+[![Node](https://img.shields.io/badge/Node-%3E%3D20.11-informational.svg)](#语言平台与运行环境)
+[![DSH](https://img.shields.io/badge/DSH-%3E%3D0.2.2--rc.1%20%3C0.3.0-0ea5e9.svg)](#语言平台与运行环境)
+
+[![Tests](https://img.shields.io/badge/tests-189%20passed-34d399.svg)](#开发与验证)
 [![Hermes parity](https://img.shields.io/badge/Hermes%20parity-41%2F41-8b7cf6.svg)](#能力对齐与审计)
-[![Arch gate](https://img.shields.io/badge/arch%20gate-12%2F12-6366f1.svg)](#开发)
+[![Arch gate](https://img.shields.io/badge/arch%20gate-12%2F12-6366f1.svg)](#开发与验证)
 
-> DSH 的 `skill` 工具只能加载技能，不能写回技能。DSH 进化补上写回的那一段：回合结束后自动复盘会话、把经验蒸馏成技能草稿、过四道代码级闸门后等你决定，全程记账、可单条回滚。
+[**简体中文**](./README.md) · [English](./README.en.md) · [更新日志](./CHANGELOG.md) · [安全策略](./SECURITY.md)
 
-[English Documentation (README.en.md)](./README.en.md) · [变更日志 (CHANGELOG.md)](./CHANGELOG.md)
+</div>
+
+---
+
+> DSH 内置的 `skill` 工具能加载技能，却不能把新经验写回去。DSH 进化补上写回的那一半：回合结束后只读复盘会话，把可复用流程蒸馏成技能草稿，过四道代码级闸门，然后交给你决定。每次创建、补丁、采纳、归档都记账，任何一条都能单独回滚。
+
+---
+
+## 目录
+
+- [为什么需要它](#为什么需要它)
+- [界面](#界面)
+- [核心能力](#核心能力)
+- [语言、平台与运行环境](#语言平台与运行环境)
+- [工作原理](#工作原理)
+- [安全模型](#安全模型)
+- [安装](#安装)
+- [从 `skill-evolution` 迁移](#从-skill-evolution-迁移)
+- [配置](#配置)
+- [手机 HTTP 访问与 PWA](#手机-http-访问与-pwa)
+- [命令与工具](#命令与工具)
+- [已知限制](#已知限制)
+- [开发与验证](#开发与验证)
+- [常见问题](#常见问题)
+- [参与贡献](#参与贡献)
+- [许可证与致谢](#许可证与致谢)
+
+---
+
+## 为什么需要它
+
+DSH 的技能系统解决了「怎么用技能」，但没有解决「技能从哪里来」。会话里明明总结出了一条可复用的排障流程，下一次却还要重新摸索；手动整理成 `SKILL.md` 又费时、容易夹带一次性信息，改错了还很难回退。
+
+DSH 进化把这段空白做成一条闭环：
+
+| 能力 | DSH 内置 `skill` | DSH 进化 |
+|---|---|---|
+| 加载 / 使用技能 | ✅ | ✅（保持不变） |
+| 回合后自动复盘 | ❌ | ✅ 识别纠错、新技巧、技能失效三类信号 |
+| 把经验写回技能库 | ❌ | ✅ 草稿 → 闸门 → 人工采纳 |
+| 防止误改用户技能 | — | ✅ `metadata.createdBy: agent` 归属隔离 |
+| 变更可追溯 / 可回滚 | — | ✅ JSONL 账本 + SHA-256 内容寻址 |
+| 桌面 + 手机审阅 | — | ✅ Web 工作台 + 可安装 PWA |
+
+设计上坚持四条原则：**人类在环**（默认只产草稿）、**本地优先**（数据留在技能根目录）、**失败关闭**（回滚捕获失败就拒绝执行）、**可逆**（驳回进归档，不物理删除）。
 
 ---
 
@@ -19,18 +70,18 @@
 
 桌面工作台与手机 PWA 共用同一套产品语言：能系统判断的分组与动作直接给出，采纳是一键，批示是可选的增强。
 
-手机端是独立的 PWA：`/dsh-evolution/mobile`，可添加到主屏幕，支持浅色/深色、安全区与底部导航。
-
 ![DSH 进化手机 PWA](assets/screenshots/mobile.png)
+
+手机端是独立的 PWA：`/dsh-evolution/mobile`，可添加到主屏幕，支持浅色/深色、安全区与底部导航。
 
 ---
 
-## 它做什么
+## 核心能力
 
 1. **回合后自动复盘** — 监听 `turn/end` 与 `session/flush`，识别 `user-correction`、`new-technique`、`skill-was-wrong` 三类信号；按 `minTurnsBetween` 回合 / `minMinutesBetween` 分钟双重节流（`.throttle.json` 跨进程持久化），快照有界（`maxMessages` 条、`maxChars` 字符）。
 2. **复盘是只读的** — 复盘跑在宿主 subagent fork（`subagents.startActivation`，工具白名单 `skill` / `glob` / `grep` / `read`）或一个 OpenAI-compatible 辅助端点；两条通道都不写文件，写入由插件在闸门之后自己做，且新回合到来会打断上一次复盘、单次有超时。
 3. **默认只产草稿** — `mode: draft` 时产物只写 `<skillsRoot>/.staging/`，正式技能库零改动；采纳后由 `promote` 落进正式技能目录，靠 DSH 技能文件系统的热更新自动生效。
-4. **四道代码级闸门 + 归属保护** — 见下方闸门表；只有 `metadata.createdBy: agent` 的技能会被自动改写，用户手写技能一律不碰。
+4. **四道代码级闸门 + 归属保护** — 见下方[闸门表](#四道闸门)；只有 `metadata.createdBy: agent` 的技能会被自动改写，用户手写技能一律不碰。
 5. **账本与单条回滚** — 每次创建 / 补丁 / 批示修订 / 采纳 / 合并 / 归档都追加一条 `.evolution_ledger.jsonl`，文件内容按 SHA-256 去重存进 `.evolution_backups/blobs/`；回滚前先做安全捕获，捕获失败就拒绝回滚（fail-closed）。
 6. **生命周期与建伞合并** — `.usage.json` 旁路遥测驱动 `active → stale(14d) → archived(30d)`（零使用不归档、`pinned` 豁免、内置技能受保护、只移动不删除）；另有 LLM 建伞合并把多个窄技能并成类级别伞技能，默认只预览不执行。
 7. **Tidy 分组直出** — 草稿变化时自动生成分组：同名升级、同域同类、无效草稿。分组直接给出动作，不再要求先点「一键整理」；只有「严格同名且锚点由 agent 创建」才会机械升级锚点，相似名与用户手写锚点一律留给你确认。
@@ -39,7 +90,42 @@
 
 ---
 
-## 它怎么做
+## 语言、平台与运行环境
+
+这一节把「支持哪些语言」拆成几个容易混淆的维度，避免把文档语言、界面语言和技能内容语言混为一谈。
+
+| 维度 | 支持情况 |
+|---|---|
+| **文档语言** | 简体中文（`README.md`）与英文（`README.en.md`），两份结构、章节与配置表一一对应；另有 [`CHANGELOG.md`](./CHANGELOG.md)、[`CONTRIBUTING.md`](./CONTRIBUTING.md)、[`SECURITY.md`](./SECURITY.md) |
+| **插件界面** | 简体中文。`locale/zh.json` 与 `locale/en.json` 覆盖插件名称、描述与设置页元数据；**完整英文 UI 尚未提供**，见[已知限制](#已知限制) |
+| **审阅简报** | 内置中文简报（适用场景、关键步骤、风险提示），技能正文可使用任意语言 |
+| **技能内容** | 与自然语言无关：中文、英文或其他语言的 `SKILL.md` 都可被加载、复盘与生成 |
+| **实现语言** | JavaScript（ESM），无构建步骤；`vendor/hermes/` 是 Nous Research `hermes-agent` 的 Python 逐字副本，仅用于能力对齐与提示词保真审计 |
+| **运行时** | Node.js ≥ 20.11；DSH `>=0.2.2-rc.1 <0.3.0`，`web` profile |
+| **宿主平台** | DSH Web 宿主所在平台；CI 在 Ubuntu 上运行，其他桌面平台未在仓库 CI 中覆盖 |
+| **客户端** | 桌面 Web 工作台；可安装的手机 PWA（iOS / Android 浏览器）；`/dsh-evolution/api/*` HTTP API |
+| **复盘后端** | 宿主 subagent fork（默认，只读工具）或任意 OpenAI-compatible 端点（`DSH_EVOLUTION_BASE_URL`） |
+| **存储** | 文件系统：`SKILL.md`、JSONL 账本、JSON 配置与遥测；无数据库、无外部服务 |
+| **分发** | GitHub 仓库、GitHub Release tarball、源码目录；npm 包 `@veritaswiki/dsh-evolution` 已按 scoped 名称准备（截至 v0.2.0 尚未发布） |
+| **插件市场元数据** | `package.json` 内置 `dsh.catalog`（category `workflow`、中英文 summary、capabilities）与 `dsh.compatibility`，仓库带 `dsh-plugin` topic |
+
+---
+
+## 工作原理
+
+```mermaid
+flowchart LR
+  A["turn/end · session/flush"] --> B["Collector<br/>strip injected blocks · throttle"]
+  B --> C["Reflector<br/>read-only fork or OpenAI-compatible"]
+  C --> D["Synthesizer<br/>JSON → SKILL.md"]
+  D --> E{"4 gates"}
+  E -- reject --> F["Discard → .archive<br/>restorable"]
+  E -- pass --> G["Draft → .staging"]
+  G --> H["Tidy groups<br/>same-name · same-domain · invalid"]
+  H --> I["Human review<br/>desktop / mobile PWA"]
+  I --> J["Promote or patch anchor"]
+  J --> K["Ledger + SHA-256 blobs<br/>single-entry rollback"]
+```
 
 ### 流水线模块
 
@@ -52,7 +138,9 @@
 | 落盘与整理（L2） | `lib/applier.js` + `lib/tidy.js` + `lib/consolidation.js` + `lib/status.js` | draft/apply 落盘、锚点补丁、批示润色、驳回归档恢复、Tidy 分组、LLM 建伞合并与只读状态快照 |
 | 展示与适配（L3–L4） | `index.js` + `lib/commands.js` + `lib/http-api.js` + `lib/mobile-page.js` + `client.js` | Cordis 插件装配、`/evolution` 命令与工具、`/dsh-evolution/api/*`、手机 PWA 与桌面 Web 工作台 |
 
-### 四道闸门（`lib/gatekeeper.js`）
+### 四道闸门
+
+实现位于 `lib/gatekeeper.js`。
 
 | # | 检查 | 拒绝什么 |
 |---|---|---|
@@ -104,17 +192,22 @@
 
 ---
 
+## 安全模型
+
+- **只读复盘**：复盘 fork 不能写文件或执行 shell，只输出结构化 JSON，再由 `lib/gatekeeper.js` 校验。
+- **归属隔离**：没有 `metadata.createdBy: "agent"` 的技能视为用户所有，绝不自动改写；覆盖用户技能需要显式二次确认并记账。
+- **不物理删除**：归档与驳回都移入 `.archive/`；每次变更写入 `.evolution_ledger.jsonl`，文件内容按 SHA-256 存入 blob 目录。
+- **失败关闭**：回滚前先捕获当前状态，捕获失败即拒绝；路径、保留目录与 blob SHA 都做校验。
+- **不内置端点与凭据**：包内没有网关地址或密钥；只有用户显式设置 `DSH_EVOLUTION_BASE_URL`（以及可选的 `DSH_EVOLUTION_API_KEY` / `DSH_EVOLUTION_MODEL`）才会走辅助通道。
+- **HTTP 访问显式开放**：独立监听器默认 `127.0.0.1:18890`；非回环绑定必须配置 `httpToken`，令牌以 SHA-256 摘要 + `timingSafeEqual` 比较；静态 PWA 资源不含会话数据。
+
+完整说明见 [`SECURITY.md`](./SECURITY.md)。发现漏洞请走 GitHub Security Advisory，不要开公开 issue。
+
+---
+
 ## 安装
 
-**方式 A：插件管理器（npm，推荐）**
-
-```bash
-dsh plugin --profile web add @veritaswiki/dsh-evolution
-```
-
-登录 npm 后也可用 `dsh plugin --profile web add @veritaswiki/dsh-evolution@0.2.0` 固定版本。包名是 scoped：npm 上 `dsh-evolution` 已被另一个项目占用，插件身份仍是 `dsh-evolution`（`export const name`、`/dsh-evolution` 路由、`DSH_EVOLUTION_*` 环境变量）。
-
-**方式 B：GitHub**
+**方式 A：GitHub（当前推荐，直接可用）**
 
 ```bash
 dsh plugin --profile web add github:veritaswiki/dsh-evolution
@@ -122,7 +215,21 @@ dsh plugin --profile web add github:veritaswiki/dsh-evolution
 
 然后把包名加入该 profile 的 `dsh.profile.bundles`，重启 DSH。插件自己的 `cordis.patch.yml` 只插入本插件配置，默认关闭自动进化，不再修改全局技能目录描述上限。
 
-**方式 C：配置文件**
+**方式 B：GitHub Release tarball**
+
+```bash
+dsh plugin --profile web add https://github.com/veritaswiki/dsh-evolution/releases/download/v0.2.0/dsh-evolution.tgz
+```
+
+**方式 C：npm（发布后可用）**
+
+```bash
+dsh plugin --profile web add @veritaswiki/dsh-evolution
+```
+
+包名是 scoped：npm 上 `dsh-evolution` 已被另一个项目占用，插件身份仍是 `dsh-evolution`（`export const name`、`/dsh-evolution` 路由、`DSH_EVOLUTION_*` 环境变量）。**截至 v0.2.0，`@veritaswiki/dsh-evolution` 尚未发布到 npm registry**；在发布完成前请使用方式 A 或 B。
+
+**方式 D：配置文件**
 
 不装 bundle，直接在 `~/.dsh/cordis.patch.yml` 写：
 
@@ -135,7 +242,7 @@ dsh plugin --profile web add github:veritaswiki/dsh-evolution
         mode: draft
 ```
 
-**方式 D：源码**
+**方式 E：源码**
 
 ```bash
 git clone https://github.com/veritaswiki/dsh-evolution.git
@@ -144,7 +251,7 @@ dsh plugin --profile web add ./dsh-evolution
 
 装好之后，`/evolution status` 应能看到技能根目录、模式、技能数、待审草稿数与账本条数。
 
-### 从 `skill-evolution` 迁移
+### 从 skill-evolution 迁移
 
 0.2.0 把插件改名为 `dsh-evolution`：
 
@@ -153,7 +260,7 @@ dsh plugin --profile web add ./dsh-evolution
 - 技能根目录、草稿、账本、`.usage.json` 的文件名没有变，已有数据不需要迁移。
 - npm 旧包 `skill-evolution@0.1.1` 不会再更新；请改用 `@veritaswiki/dsh-evolution` 或 GitHub 安装。
 
-### Before you enable it（启用前须知）
+### 启用前须知
 
 自动进化默认关闭（`enabled: false`）。每个实际复盘的回合会增加一次模型调用；宿主复盘 fork 使用只读工具时还可能继续调用模型。复盘模型会收到会话摘录，默认预算为 `maxMessages: 24` 条最近消息（另加更早消息的摘要），摘录总长度受 `maxChars: 24000` 字符限制。启用前请确认模型服务商的隐私与计费规则。默认 `mode: draft` 只把生成的技能内容写到 `~/.dsh/skills/.staging/`（或 `<skillsRoot>/.staging/`）；账本与遥测旁路文件也保存在技能根目录。提升到正式库需要显式操作。
 
@@ -211,7 +318,9 @@ dsh plugin --profile web add ./dsh-evolution
 | `DSH_EVOLUTION_SKILLS_ROOT` | 覆盖 `skillsRoot` |
 | `DSH_HOME` | DSH 主目录，默认 `~/.dsh` |
 
-### 手机 HTTP 访问与 PWA
+---
+
+## 手机 HTTP 访问与 PWA
 
 独立服务默认监听 `127.0.0.1:18890`，仅本机可达。`httpEnabled: false` 可关闭此监听器。修改 `httpEnabled`、`httpHost` 或 `httpPort` 后需重启插件；令牌修改在下次请求生效。挂载到宿主的 `/dsh-evolution` 路由由宿主 Connection 完成认证与 Host/Origin 检查，`httpToken` 只保护独立监听器；没有 Connection 服务的旧宿主上，挂载路由不再做插件令牌校验，请只在受信任宿主启用。
 
@@ -232,7 +341,9 @@ dsh plugin --profile web add ./dsh-evolution
 
 请把令牌 URL 当作密码保管，它可能留在浏览器历史中。普通 HTTP 不加密令牌与会话衍生数据；远程访问应使用 Tailscale 加密网络或 HTTPS 反向代理。宿主挂载路由依赖宿主自身登录；插件令牌只保护独立监听器，不叠加在宿主路由上。
 
-### 命令与工具
+---
+
+## 命令与工具
 
 `/evolution` 子命令：`brief [name]` / `drafts`、`refine <name> <批示>`、`approve <name> [批示]`（`promote` 同义；批示可选，省略即直接采纳）、`reject <name> [批示]`（`discard` 同义）、`ledger`、`skills`、`adopt <name>`、`disown <name>`、`rollback <id>`、`review`、`consolidate [--apply]`、`status`（默认）。
 
@@ -242,20 +353,22 @@ dsh plugin --profile web add ./dsh-evolution
 
 ## 已知限制
 
+- **npm 尚未发布**：截至 v0.2.0，`@veritaswiki/dsh-evolution` 仍不在 npm registry；请使用 GitHub 或 Release tarball 安装。发布配置完成后本页会更新。
 - **npm 名称冲突**：npm 上 `dsh-evolution` 已被 `wycto/dsh-evolution` 占用，本项目发布为 `@veritaswiki/dsh-evolution`；插件身份、路由与环境变量仍是 `dsh-evolution`。
 - **GitHub 仓库已改名为 `veritaswiki/dsh-evolution`**：旧链接会被 GitHub 重定向；外部收录目录（dsh-plugins.org / dshall.one / awesome-dsh-plugin）需要等它们重新抓取或刷新条目。
 - **辅助通道需要你自己配**：不带任何网关地址或凭据。不设 `DSH_EVOLUTION_BASE_URL` 时复盘走宿主 subagent fork，走不了低延迟辅助模型那条路。
 - **闸门挡不住「没价值」**：四道闸门只做静态检查（命名、frontmatter、禁词、体积），「这条经验值不值得记」仍由模型判断，草稿需要人看。
-- **界面只有中文**：`locale/en.json` 只覆盖插件名与描述，工作台没有英文 UI。
+- **界面只有中文**：`locale/en.json` 只覆盖插件名与描述，工作台没有英文 UI；英文支持目前限于文档与插件元数据。
 - **交互卡片依赖宿主**：`evolution_review_center` 的卡片走宿主 `userQuestions` 服务；宿主没有这个服务时退化为返回中文简报文本，需要用户直接回复批示。
 - **远程 HTTP 需显式配置**：默认只监听回环地址，LAN/Tailscale 暴露必须设置令牌；监听错误会记录日志。加密传输与宿主认证要求见手机访问说明。
 - **`mode: apply` 会直接改正式技能库**：只对 `metadata.createdBy: agent` 的技能生效；切换时 UI 会二次确认，默认仍是 `draft`。
 - **归档不释放磁盘**：移进 `.archive/`，要回收得自己删。
 - **正文上限 24000 字符**：超了必须拆到 `references/`。
+- **PWA 离线只缓存静态壳**：离线时无法复盘或读取草稿，避免展示过期内容。
 
 ---
 
-## 开发
+## 开发与验证
 
 ```bash
 npm test                # 189 个测试，含架构分层、HTTP 安全、驳回恢复、锚点补丁与 PWA 回归
@@ -267,6 +380,39 @@ npm run sanitize        # 脱敏门禁，0 命中才通过
 
 需要 Node ≥ 20.11（`tools/*.mjs` 用 `import.meta.dirname`），DSH 版本范围为 `>=0.2.2-rc.1 <0.3.0`。CI 会跑语法检查、全部 189 个测试、三道审计（能力对齐 / 提示词保真 / 架构门禁）和脱敏门禁。
 
+### 仓库结构
+
+```text
+dsh-evolution/
+├── index.js              # Cordis 插件装配与 Schemastery 配置
+├── client.js             # 桌面 Web 工作台
+├── lib/                  # L0–L4 无环分层后端
+│   ├── fs-guard.js       # 路径/符号链接 containment、原子写
+│   ├── config.js         # 配置 SSOT 与持久化
+│   ├── collector.js      # 回合采集、节流、有界快照
+│   ├── reflector.js      # 只读复盘（fork / 辅助端点）
+│   ├── synthesizer.js    # JSON → SKILL.md
+│   ├── gatekeeper.js     # 四道静态闸门
+│   ├── applier.js        # 草稿/采纳/补丁/恢复
+│   ├── tidy.js           # 分组与清理
+│   ├── consolidation.js  # 建伞合并
+│   ├── ledger.js         # JSONL 账本 + SHA-256 blob
+│   ├── usage.js          # 生命周期遥测
+│   ├── status.js         # 只读状态快照
+│   ├── http-api.js       # /dsh-evolution/api/*
+│   ├── mobile-page.js    # 手机 PWA
+│   ├── ui-contract.js    # 前后端共享 UI 契约
+│   ├── commands.js       # /evolution 命令
+│   ├── review-runner.js  # 复盘编排
+│   └── prompts.js        # Hermes 逐字提示词
+├── locale/               # zh / en 插件元数据
+├── test/                 # 189 个测试
+├── tools/                # parity / prompts / architecture 审计
+├── scripts/              # 脱敏门禁
+├── vendor/hermes/        # Nous Research Hermes 逐字副本（MIT）
+└── assets/screenshots/   # 桌面与手机截图
+```
+
 ### 能力对齐与审计
 
 `npm run audit:parity` 逐项核对 Hermes 能力是否落地，并列出 4 项 DSH 独有能力；`npm run audit:prompts` 把 `lib/prompts.js` 里的两段提示词与 `vendor/hermes/background_review.py` 的原文逐字节比对（当前 2098 / 1690 字符全等）。
@@ -274,3 +420,54 @@ npm run sanitize        # 脱敏门禁，0 命中才通过
 `vendor/hermes/` 是 Nous Research `hermes-agent` 的逐字副本（MIT），见 [`vendor/hermes/PROVENANCE.md`](./vendor/hermes/PROVENANCE.md)。
 
 ---
+
+## 常见问题
+
+**它会自动改我的技能吗？**
+默认不会。自动进化默认关闭，`mode: draft` 只写 `.staging/`；即使开启，也只有 `metadata.createdBy: agent` 的技能会被自动改写。用户手写技能需要显式二次确认。
+
+**它会把整段对话发出去吗？**
+不会。复盘只取有界摘录：默认最近 24 条消息（另加更早消息的摘要），总长度上限 24000 字符。使用辅助端点时，摘录会发送到你配置的模型服务商；请先确认对方的隐私与计费规则。
+
+**现在能从 npm 安装吗？**
+截至 v0.2.0 还不能。`@veritaswiki/dsh-evolution` 尚未发布到 npm registry；请用 `github:veritaswiki/dsh-evolution` 或 Release tarball。npm 发布配置完成后会更新安装说明。
+
+**为什么 npm 包名是 scoped 的？**
+npm 上 `dsh-evolution` 已被另一个项目占用。包名用 `@veritaswiki/dsh-evolution` 区分，但插件 ID、路由和 `DSH_EVOLUTION_*` 环境变量仍是 `dsh-evolution`。
+
+**有英文界面吗？**
+目前没有完整英文 UI。工作台与手机 PWA 是中文，`locale/en.json` 只覆盖插件名称与描述；英文支持体现在 `README.en.md` 与市场元数据。英文 UI 是后续工作，欢迎贡献。
+
+**数据存在哪里？卸载会删技能吗？**
+草稿、归档、账本、备份和遥测都在 `skillsRoot`（默认 `~/.dsh/skills`），设置在 `~/.dsh/state/`。卸载插件不会删除这些文件；需要清理时请自行处理 `.staging/`、`.archive/` 和账本。
+
+**支持哪些 DSH 版本？**
+DSH `>=0.2.2-rc.1 <0.3.0`，`web` profile。Node.js 需要 ≥ 20.11。
+
+**可以离线用吗？**
+PWA 只缓存静态壳，复盘、采纳、回滚和草稿读取都需要连接宿主；离线打开会显示连接失败，而不是过期数据。
+
+---
+
+## 参与贡献
+
+欢迎 issue、讨论与 PR。开始前请读 [`CONTRIBUTING.md`](./CONTRIBUTING.md)，并保持以下约束：
+
+- `lib/synthesizer.js` 与 `lib/gatekeeper.js` 保持纯函数、确定性。
+- 不要改写 `lib/prompts.js` 的核心规则而不更新 `vendor/hermes/PROVENANCE.md` 并跑 `npm run audit:prompts`。
+- 新功能或修复附带聚焦测试，优先断言可观察行为。
+- UI 改动保持桌面与手机同一套动作词汇、动效语言与 `prefers-reduced-motion` 回退。
+
+提交前至少跑：
+
+```bash
+npm test && npm run audit:parity && npm run audit:prompts && npm run audit:arch && npm run sanitize
+```
+
+---
+
+## 许可证与致谢
+
+本项目以 [MIT License](./LICENSE) 发布。
+
+复盘提示词与部分能力设计对齐 [Nous Research `hermes-agent`](https://github.com/NousResearch/hermes-agent)（MIT），逐字副本与来源说明见 [`vendor/hermes/PROVENANCE.md`](./vendor/hermes/PROVENANCE.md)。感谢 Hermes 作者与 DSH 社区。
