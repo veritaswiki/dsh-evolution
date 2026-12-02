@@ -535,10 +535,22 @@ h1 {
   height: 14px;
 }
 
+.hero-side {
+  min-width: 0;
+}
+
 .hero-visual {
   position: relative;
   min-height: 410px;
   padding: 6px 12px 36px 0;
+}
+
+.hero-shot-note {
+  margin: 10px 0 0;
+  color: var(--faint);
+  font-size: 11.5px;
+  line-height: 1.5;
+  text-align: right;
 }
 
 .browser-frame {
@@ -1523,6 +1535,10 @@ details[open] summary::after {
   .hero-visual {
     min-height: 0;
     padding: 0 26px 28px 0;
+  }
+
+  .hero-shot-note {
+    text-align: left;
   }
 
   .phone-frame {
